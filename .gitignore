@@ -1,0 +1,12 @@
+.DS_Store
+
+# Build / sideload artifacts
+out/
+dist/
+*.zip
+
+# Secrets — NEVER commit a real token, device IP, or sideload password
+.env
+*.env
+secrets.json
+rokudeploy.json
