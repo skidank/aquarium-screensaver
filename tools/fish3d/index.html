@@ -1,0 +1,81 @@
+<!doctype html>
+<html><body style="margin:0;background:transparent">
+<canvas id="c" width="720" height="640"></canvas>
+<script type="module">
+import * as THREE from "./node_modules/three/build/three.module.js";
+
+const params = new URLSearchParams(location.search);
+const HALF_T = parseFloat(params.get("t") || "0.075");   // max half-thickness (body length = 1)
+const AMP = parseFloat(params.get("amp") || "0.06");     // tail sweep
+const WAVES = parseFloat(params.get("waves") || "0.8");  // body wavelengths head->tail
+const WAG = parseFloat(params.get("wag") || "5");        // head yaw wag per beat (degrees)
+
+const load = (src) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = src; });
+const [texImg, thkImg] = await Promise.all([load("tex.png"), load("thick.png")]);
+const W = texImg.width, H = texImg.height, aspect = H / W;
+const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+const cx = cv.getContext("2d"); cx.drawImage(thkImg, 0, 0);
+const thick = cx.getImageData(0, 0, W, H).data;
+const thickAt = (u, v) => thick[(Math.min(H - 1, Math.floor(v * H)) * W + Math.min(W - 1, Math.floor(u * W))) * 4] / 255;
+
+const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById("c"), alpha: true, antialias: true, preserveDrawingBuffer: true });
+renderer.setClearColor(0x000000, 0);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(18, 720 / 640, 0.1, 20);
+camera.position.set(0, 0, 4.2);
+scene.add(new THREE.HemisphereLight(0xd8f0ff, 0x203038, 1.6));
+const sun = new THREE.DirectionalLight(0xffffff, 1.4); sun.position.set(-0.8, 2.0, 1.2)  // a little from the side, so tilting fins flicker; scene.add(sun);
+
+const tex = new THREE.Texture(texImg); tex.colorSpace = THREE.SRGBColorSpace; tex.needsUpdate = true;
+tex.anisotropy = 8;
+const NX = 240, NY = Math.round(240 * aspect);
+function makeSide(sign) {
+  const g = new THREE.PlaneGeometry(1, aspect, NX, NY);
+  if (sign < 0) { // flip winding so the back face points -z
+    const idx = g.index.array;
+    for (let i = 0; i < idx.length; i += 3) { const t = idx[i]; idx[i] = idx[i + 1]; idx[i + 1] = t; }
+  }
+  const base = g.attributes.position.array.slice();
+  const uv = g.attributes.uv.array;
+  const t = new Float32Array(base.length / 3);
+  for (let i = 0; i < t.length; i++) t[i] = Math.pow(thickAt(uv[2 * i], 1 - uv[2 * i + 1]), 0.6) * HALF_T;
+  // blended (not alpha-tested) so see-through fins stay see-through
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.02, roughness: 0.55, metalness: 0.0 }));
+  return { m, g, base, t, sign };
+}
+const fish = new THREE.Group();
+const sides = [makeSide(1), makeSide(-1)];
+sides.forEach((s) => fish.add(s.m));
+scene.add(fish);
+
+// bend: radians the head leads (and the tail trails) the body's mean heading,
+// bending it into a C as a real fish does when it turns
+function pose(phase, bend) {
+  for (const s of sides) {
+    const p = s.g.attributes.position.array;
+    for (let i = 0; i < s.t.length; i++) {
+      const x = s.base[3 * i];
+      const sTail = 0.5 - x;                      // 0 at the head (+x), 1 at the tail
+      const wave = AMP * sTail * sTail * Math.sin(2 * Math.PI * (phase - WAVES * sTail));
+      const z = s.sign * s.t[i] + wave;
+      const a = -bend * 2 * x;                    // same sense as the turn (rotation.y = -yaw)
+      p[3 * i] = x * Math.cos(a) + z * Math.sin(a);
+      p[3 * i + 2] = -x * Math.sin(a) + z * Math.cos(a);
+    }
+    s.g.attributes.position.needsUpdate = true;
+    s.g.computeVertexNormals();
+  }
+}
+// yawDeg 0 = right profile, 90 = head-on toward camera, 180 = left profile
+// swing: how far toward the camera the fish has come (body lengths)
+window.renderFrame = (yawDeg, phase, bendDeg = 0, swing = 0) => {
+  pose(phase, bendDeg * Math.PI / 180);
+  // the head swings side to side with each beat, so the body is never held in exact profile
+  fish.rotation.y = -(yawDeg + WAG * Math.sin(2 * Math.PI * phase)) * Math.PI / 180;
+  fish.position.z = swing;
+  renderer.render(scene, camera);
+  return renderer.domElement.toDataURL("image/png");
+};
+window.ready = true;
+</script></body></html>

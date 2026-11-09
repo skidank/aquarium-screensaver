@@ -10,3 +10,11 @@ dist/
 *.env
 secrets.json
 rokudeploy.json
+
+# Aquarium pipeline (aquarium/): render work dirs, emulator, node deps, scratch
+aquarium/build/
+aquarium/tools/fish3d/node_modules/
+aquarium/tools/fish3d/tex.png
+aquarium/tools/fish3d/thick.png
+aquarium/assets/raw/panorama_step*.png
+__pycache__/

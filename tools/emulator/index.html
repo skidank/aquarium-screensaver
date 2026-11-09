@@ -1,0 +1,36 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Aquarium Preview</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #9ab; font: 13px system-ui; }
+  #display { width: 100vw; height: 56.25vw; max-height: 100vh; max-width: 177.78vh; display: block; margin: auto; }
+  #status { position: fixed; left: 8px; bottom: 6px; opacity: .7; }
+  #player { display: none; }
+</style>
+</head>
+<body>
+<canvas id="display" width="1920" height="1080"></canvas>
+<video id="player"></video>
+<div id="status">loading…</div>
+<script src="brs.api.js"></script>
+<script>
+  // Runs build/aquarium.zip in the brs-engine BrightScript emulator (SceneGraph beta).
+  const status = document.getElementById("status");
+  brs.subscribe("preview", (event, data) => {
+    if (event === "error" || event === "warning") status.textContent = `${event}: ${data}`;
+    if (event === "closed") status.textContent = "app exited";
+  });
+  (async () => {
+    await brs.initialize(
+      { displayMode: "1080p", extensions: new Map([["brs-scenegraph", "./brs-sg.js"]]) },
+      { debugToConsole: true, showStats: location.hash === "#stats" },
+    );
+    const zip = await (await fetch("aquarium.zip", { cache: "no-store" })).arrayBuffer();
+    brs.execute("aquarium.zip", zip, { muteSound: true });
+    status.textContent = "running (console has BrightScript output; add #stats for FPS)";
+  })().catch((e) => (status.textContent = "failed: " + e));
+</script>
+</body>
+</html>

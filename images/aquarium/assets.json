@@ -1,0 +1,175 @@
+{
+ "fish": {
+  "neon_tetra": {
+   "w": 88,
+   "h": 42,
+   "px": 26,
+   "py": 22.4
+  },
+  "guppy": {
+   "w": 108,
+   "h": 60,
+   "px": 46,
+   "py": 18.9
+  },
+  "corydoras": {
+   "w": 118,
+   "h": 58,
+   "px": 35,
+   "py": 35.7
+  },
+  "betta": {
+   "w": 178,
+   "h": 117,
+   "px": 69,
+   "py": 59.6
+  },
+  "clown_loach": {
+   "w": 198,
+   "h": 84,
+   "px": 50,
+   "py": 46.7
+  },
+  "angelfish": {
+   "w": 198,
+   "h": 181,
+   "px": 61,
+   "py": 65.8
+  },
+  "discus": {
+   "w": 208,
+   "h": 178,
+   "px": 44,
+   "py": 90.8
+  },
+  "pleco": {
+   "w": 228,
+   "h": 80,
+   "px": 59,
+   "py": 47.5
+  }
+ },
+ "decor": {
+  "driftwood_large": {
+   "w": 900,
+   "h": 292
+  },
+  "driftwood_small": {
+   "w": 343,
+   "h": 320
+  },
+  "rock_large": {
+   "w": 491,
+   "h": 380
+  },
+  "rock_medium": {
+   "w": 351,
+   "h": 250
+  },
+  "rock_cluster": {
+   "w": 210,
+   "h": 88
+  },
+  "moss_rock": {
+   "w": 420,
+   "h": 237
+  },
+  "amazon_sword_near": {
+   "w": 657,
+   "h": 440
+  },
+  "amazon_sword": {
+   "w": 657,
+   "h": 440
+  },
+  "java_fern_near": {
+   "w": 544,
+   "h": 370
+  },
+  "java_fern": {
+   "w": 544,
+   "h": 370
+  },
+  "vallisneria_near": {
+   "w": 200,
+   "h": 680
+  },
+  "vallisneria": {
+   "w": 200,
+   "h": 680
+  },
+  "anubias": {
+   "w": 275,
+   "h": 180
+  }
+ },
+ "bg": {
+  "w": 4688,
+  "h": 1080,
+  "tiles": 3,
+  "tileW": 1563,
+  "overlap": 4
+ },
+ "gravel": {
+  "w": 988,
+  "h": 230
+ },
+ "sheets": {
+  "angelfish": {
+   "cw": 194,
+   "ch": 177,
+   "cols": 8,
+   "swim": 10,
+   "turn": 30
+  },
+  "betta": {
+   "cw": 174,
+   "ch": 118,
+   "cols": 8,
+   "swim": 10,
+   "turn": 30
+  },
+  "clown_loach": {
+   "cw": 194,
+   "ch": 80,
+   "cols": 8,
+   "swim": 10,
+   "turn": 30
+  },
+  "corydoras": {
+   "cw": 114,
+   "ch": 54,
+   "cols": 8,
+   "swim": 10,
+   "turn": 30
+  },
+  "discus": {
+   "cw": 204,
+   "ch": 177,
+   "cols": 8,
+   "swim": 10,
+   "turn": 30
+  },
+  "guppy": {
+   "cw": 104,
+   "ch": 56,
+   "cols": 8,
+   "swim": 10,
+   "turn": 30
+  },
+  "neon_tetra": {
+   "cw": 84,
+   "ch": 38,
+   "cols": 8,
+   "swim": 10,
+   "turn": 30
+  },
+  "pleco": {
+   "cw": 224,
+   "ch": 77,
+   "cols": 8,
+   "swim": 10,
+   "turn": 30
+  }
+ }
+}
