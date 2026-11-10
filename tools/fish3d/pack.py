@@ -1,14 +1,22 @@
 """Pack rendered frames (s000.png ...) into a sprite sheet: one row per yaw view,
-one column per swim-cycle frame (yaw-major, as render.mjs writes them), all cells
-the same size (the union bounding box, centred on the fish's origin, plus a 2 px
-transparent gutter on every side).
+one column per swim-cycle frame (yaw-major, as render.mjs writes them). Every
+frame is first made into a full cell of the same size (the union bounding box,
+centred on the fish's origin, plus a 2 px transparent gutter on every side);
+then each row's cells are cropped to that row's own extent, symmetrically about
+the cell centre so the centre (the engine's pivot) stays the fish's origin, and
+still with a 2 px transparent gutter. A head-on row is far narrower than a
+profile one, so this saves about a third of the texture memory while every
+drawn pixel stays identical. rows[r] = [w, h] is row r's cell size; the cells
+are shelf-packed and cells[r * F + f] = [page, x, y] is where each one is.
 The scale comes from the right-profile frames alone, so the side view is
 SCALE x `length` px long; the head-on views are narrower and would shrink it.
 Each view's drawn width (mean over its frames, in cell px) goes in "widths": the
 engine stretches a view horizontally to the width of the angle between views, so
 a turn is continuous rather than a step every yawStep degrees.
-A sheet over MAX_MB decoded is split into pages of whole rows: <png> holds the
-first rows, <png minus .png>_1.png the next, and so on.
+A sheet over MAX_MB decoded is split into pages: <png> holds the first,
+<png minus .png>_1.png the next, and so on.
+The frame count must be even: the engine shows a mirrored view half a swim
+cycle on (frame f + F/2), which is only a frame boundary for even F.
 Writes the sheet to <png> and its layout to <out>.json.
 usage: pack.py <framesDir> <out> <length> <png>"""
 import glob, json, os, sys
@@ -16,11 +24,14 @@ from PIL import Image
 
 SCALE = 1.15     # rendered larger than nominal, so a near fish is barely upscaled
 GUTTER = 2       # keeps bilinear sampling from bleeding a neighbour's edge texels
-MAX_MB = 16      # decoded RGBA budget per sheet
+MAX_MB = 16      # decoded RGBA budget per sheet page
+PAGE_W = 2048    # page width (well inside the device's texture size limit)
 
 frames, out, length, png = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
 plan = json.load(open(f"{frames}/plan.json"))
 F, Y = plan["frames"], plan["yaws"]
+if F < 2 or F % 2:
+    sys.exit(f"{frames}: {F} frames per view; must be even (mirrored views are half a cycle on)")
 YAW0 = plan.get("yaw0", 0)
 R0 = round((0 - YAW0) / plan["yawStep"])   # the right-profile row
 files = sorted(glob.glob(f"{frames}/s*.png"))
@@ -50,27 +61,58 @@ g2 = 2 * GUTTER
 cw, ch = round((box[2] - box[0]) * s) + g2, round((box[3] - box[1]) * s) + g2
 cols = F
 widths = [round(sum(b[2] - b[0] for b in boxes[r * F:(r + 1) * F]) / F * s, 1) for r in range(Y)]
-rowMB = cw * cols * ch * 4 / 1e6
-per = min(Y, int(MAX_MB / rowMB))
-pages = -(-Y // per)
+cells = []
+for im in ims:
+    c = Image.new("RGBA", (cw, ch))
+    c.paste(im.crop(box).resize((cw - g2, ch - g2), Image.LANCZOS), (GUTTER, GUTTER))
+    cells.append(c)
+# per-row crop: the margin every frame of the row leaves clear on both sides
+rows = []
+for r in range(Y):
+    x0, y0, x1, y1 = cw, ch, 0, 0
+    for c in cells[r * F:(r + 1) * F]:
+        b = c.getchannel("A").getbbox()
+        if b:
+            x0, y0, x1, y1 = min(x0, b[0]), min(y0, b[1]), max(x1, b[2]), max(y1, b[3])
+    mx = max(0, min(x0, cw - x1) - GUTTER)
+    my = max(0, min(y0, ch - y1) - GUTTER)
+    rows.append((mx, my, cw - 2 * mx, ch - 2 * my))
+# Shelf-pack every cell (tallest first) into pages PAGE_W wide, each under
+# MAX_MB decoded: rows differ a lot in width, so stacking whole rows would pad
+# the narrow head-on rows out to the profile width and save nothing.
+order = sorted(range(Y * F), key=lambda i: (-rows[i // F][3], -rows[i // F][2], i))
+place = [None] * (Y * F)
+pages = [[]]          # per page: list of (cell index, x, y)
+sx = sy = shelf = 0
+for i in order:
+    w, h = rows[i // F][2], rows[i // F][3]
+    if sx + w > PAGE_W:
+        sx, sy, shelf = 0, sy + shelf, 0
+    if (sy + max(shelf, h)) * PAGE_W * 4 / 1e6 > MAX_MB:
+        pages.append([])
+        sx = sy = shelf = 0
+    pages[-1].append((i, sx, sy))
+    place[i] = [len(pages) - 1, sx, sy]
+    sx += w
+    shelf = max(shelf, h)
 base = png[:-4]
 for old in glob.glob(base + "_[0-9]*.png"):
     os.remove(old)
 total = 0
-for k in range(pages):
-    rows = range(k * per, min(Y, (k + 1) * per))
-    sheet = Image.new("RGBA", (cw * cols, ch * len(rows)))
-    for j, r in enumerate(rows):
-        for f in range(F):
-            im = ims[r * F + f]
-            sheet.paste(im.crop(box).resize((cw - g2, ch - g2), Image.LANCZOS),
-                        (f * cw + GUTTER, j * ch + GUTTER))
+for k, items in enumerate(pages):
+    pw = max(x + rows[i // F][2] for i, x, y in items)
+    ph = max(y + rows[i // F][3] for i, x, y in items)
+    sheet = Image.new("RGBA", (pw, ph))
+    for i, x, y in items:
+        mx, my, w, h = rows[i // F]
+        sheet.paste(cells[i].crop((mx, my, mx + w, my + h)), (x, y))
     name = png if k == 0 else f"{base}_{k}.png"
     sheet.save(name, optimize=True)
-    mb = sheet.size[0] * sheet.size[1] * 4 / 1e6
-    total += mb
-    print(name, sheet.size, f"{mb:.1f} MB decoded")
-json.dump({"cw": cw, "ch": ch, "cols": cols, "yaws": Y, "frames": F, "yawStep": plan["yawStep"],
-           "yaw0": YAW0, "mirror": plan.get("mirror", False), "pages": pages, "rowsPerPage": per,
+    pmb = pw * ph * 4 / 1e6
+    total += pmb
+    print(name, sheet.size, f"{pmb:.1f} MB decoded")
+json.dump({"cw": cw, "ch": ch, "yaws": Y, "frames": F, "yawStep": plan["yawStep"],
+           "yaw0": YAW0, "mirror": plan.get("mirror", False), "pages": len(pages),
+           "rows": [[w, h] for mx, my, w, h in rows], "cells": place,
            "widths": widths, "scale": SCALE}, open(out + ".json", "w"))
-print(png, f"{pages} page(s), {total:.1f} MB decoded")
+print(png, f"{len(pages)} page(s), {total:.1f} MB decoded")

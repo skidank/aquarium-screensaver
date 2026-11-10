@@ -8,6 +8,8 @@
 import { chromium } from "playwright";
 import fs from "fs";
 const [out, query, FRAMES, STEP] = [process.argv[2], process.argv[3] || "", +(process.argv[4] || 8), +(process.argv[5] || 15)];
+if (!(STEP > 0) || 180 % STEP !== 0) throw new Error(`yaw step ${STEP} must divide 180 (views run -90..90 inclusive)`);
+if (!(FRAMES >= 2) || FRAMES % 2 !== 0) throw new Error(`${FRAMES} frames: must be even (mirrored views are half a cycle on)`);
 const YAW0 = -90, YAWS = 180 / STEP + 1;
 fs.mkdirSync(out, { recursive: true });
 const plan = [];

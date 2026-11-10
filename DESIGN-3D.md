@@ -1,6 +1,26 @@
 # DESIGN-3D — realistic 3D fish motion for the Aquarium screensaver
 
-Status: design, not implemented. Two workstreams build it in parallel:
+Status: **implemented** (engine in `source/aq_*.brs`, pipeline in
+`aquarium/tools/fish3d/`); CLAUDE.md "Aquarium screensaver" is the current
+summary. Deviations from this design, all found on the device or the emulator:
+
+- Views: 13 views over −90..90° every 15° (not 12 over 360° every 30°), with
+  the other half drawn mirrored, 8 swim frames, and a horizontal stretch to the
+  true angle between views instead of a crossfade (the crossfade read as a
+  ghosted, see-through fish). Sheets are cropped per view row and shelf-packed.
+- Mirroring: never a negative scale at θ ≠ 0 (the 4660X turns the sprite 180°
+  instead); mirrored cells come from per-fish bitmaps or whole mirrored sheets
+  made at θ = 0.
+- Turning has capped angular acceleration (eased in and out), not a capped
+  rate only; reversals take ~1.2–2.5 s depending on species.
+- Device fill rate set the scene: rays and the far fog plane are baked into the
+  background tiles (the rays no longer breathe), the vignette is drawn as edge
+  bands, the background is opaque with no Clear, bubbles are 18 not 28.
+- Pacing: a steady-30 fps fallback with a retry of 60; integer-ms time.
+- The SceneGraph `Aquarium`/`Fish` components and the legacy-sheet adapter are
+  gone (section 4.9 no longer applies).
+
+The original design follows. Two workstreams built it in parallel:
 **A** = sprite render/pack pipeline (`aquarium/tools/fish3d/`, `build_images.py`),
 **B** = the BrightScript motion/draw engine (`source/`). Section 2 is the contract
 between them; neither needs to wait for the other.

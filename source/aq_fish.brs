@@ -9,7 +9,7 @@
 '
 ' Only yaw is baked into the sprites: one sheet row per view, 15 degrees apart
 ' over -90..90 (tail-on, right profile, head-on), the swim cycle along the row;
-' the other half of the circle is the same views mirrored. Between two views the
+' the other half of the circle is the same views mirrored (aqMirrored). Between two views the
 ' nearer one is stretched horizontally to the width the fish has at its true
 ' angle (the sheet carries each view's measured width), so a turn is one solid
 ' fish narrowing and widening continuously, with no crossfade; views switch
@@ -33,8 +33,8 @@
 ' Per-species swim behaviour. speed is px/s at fish scale 1; stopChance is the
 ' chance per target that a lone fish pauses for a rest; turnT sets the top turn
 ' rate (pi / (2 turnT); with the easing in and out a reversal takes about
-' 2 turnT + 0.6 s: about 1.2 s for a neon, 2.3 s for an angelfish); drift is how fast a resting fish creeps forward (bottom dwellers sit
-' still). maxPitch in degrees; zBand is the depth range; floor fish keep to the
+' 2 turnT + 0.6 s: about 1.2 s for a neon, 2.3 s for an angelfish); drift is
+' how fast a resting fish creeps forward (bottom dwellers sit still). maxPitch in degrees; zBand is the depth range; floor fish keep to the
 ' gravel, so they get no vertical perspective.
 function aqSpecies() as object
     sp = {
@@ -67,106 +67,70 @@ end function
 
 ' ---------------------------------------------------------------- sheets
 
-' One species' sheet as regions, laid out as rows of yaw views by swim frames:
-' cells[row * frames + f], row r showing yaw yaw0 + r * yawStep. A mirror sheet
-' covers -90..90 and the engine flips it for the rest; a sheet too big for one
-' texture comes as pages of whole rows (sheet_<name>.png, sheet_<name>_1.png,
-' ...). Each region scales bilinearly; the fish's pivot is the cell centre.
+' One species' sheet as regions: cells[row * frames + f], row r showing yaw
+' yaw0 + r * yawStep over -90..90 (the engine mirrors it for the other half).
+' Each row's cells are cropped to that row's extent (rows[r] = [w, h]) about the
+' cell centre, which stays the fish's pivot, and are shelf-packed onto one or
+' more pages (sheet_<name>.png, sheet_<name>_1.png, ...) at cells[i] = [page,
+' x, y]; aquarium/tools/fish3d/pack.py makes them. Each region scales
+' bilinearly. Returns invalid if a page can't be loaded (texture memory short):
+' that species is then left out rather than crashing the screensaver.
 function aqSheet(sh as object, uri as string, preMirror as boolean) as object
-    if sh.yaws = invalid then return aqLegacySheet(sh, uri)
-    r = { cw: sh.cw, ch: sh.ch, frames: sh.frames, yaws: sh.yaws, yawStep: sh.yawStep, yaw0: 0, mirror: sh.mirror = true, widths: sh.widths, scale: 1 }
-    if sh.yaw0 <> invalid then r.yaw0 = sh.yaw0
-    if sh.scale <> invalid then r.scale = sh.scale
-    if r.yawStep = invalid then r.yawStep = 360 / r.yaws
-    per = sh.yaws
-    if sh.rowsPerPage <> invalid then per = sh.rowsPerPage
+    r = { cw: sh.cw, ch: sh.ch, frames: sh.frames, yaws: sh.yaws, yawStep: sh.yawStep, yaw0: sh.yaw0, widths: sh.widths, scale: sh.scale, rows: sh.rows, cells: [], mcells: invalid }
     base = Left(uri, Len(uri) - 4)
     bmps = []
-    regions = {}
-    r.cells = []
-    for row = 0 to sh.yaws - 1
-        k = Int(row / per)
-        if bmps.Count() <= k
-            u = uri
-            if k > 0 then u = base + "_" + k.ToStr() + ".png"
-            bmps.Push(CreateObject("roBitmap", u))
-            regions = {}
-        end if
-        for f = 0 to sh.frames - 1
-            r.cells.Push(aqCell(bmps[k], regions, sh, (row mod per) * sh.frames + f))
-        end for
+    for k = 0 to sh.pages - 1
+        u = uri
+        if k > 0 then u = base + "_" + k.ToStr() + ".png"
+        b = CreateObject("roBitmap", u)
+        if b = invalid then return invalid
+        bmps.Push(b)
+    end for
+    for i = 0 to sh.yaws * sh.frames - 1
+        q = sh.cells[i]
+        rw = sh.rows[Int(i / sh.frames)]
+        reg = aqSubRegion(bmps[q[0]], q[1], q[2], rw[0], rw[1])
+        if reg = invalid then return invalid
+        r.cells.Push(reg)
     end for
     ' A whole mirrored copy of the sheet (see aqMirrored for why mirroring is
-    ' never done at draw time): cell (row, f) lands at column cols - 1 - f.
-    r.mcells = invalid
-    if preMirror and r.mirror
-        r.mcells = []
+    ' never done at draw time): a cell at x lands at pageWidth - x - w. Without
+    ' the memory for it, the fish fall back to per-fish mirror cells.
+    if preMirror
         mbmps = []
         for each b in bmps
             m = CreateObject("roBitmap", { width: b.GetWidth(), height: b.GetHeight(), AlphaEnable: false })
+            if m = invalid then exit for
             m.Clear(0)
             m.DrawScaledObject(b.GetWidth(), 0, -1, 1, b)
             m.Finish()
             mbmps.Push(m)
         end for
-        for row = 0 to sh.yaws - 1
-            k = Int(row / per)
-            for f = 0 to sh.frames - 1
-                i = (row mod per) * sh.frames + f
-                reg = CreateObject("roRegion", mbmps[k], (sh.cols - 1 - (i mod sh.cols)) * sh.cw, Int(i / sh.cols) * sh.ch, sh.cw, sh.ch)
-                reg.SetScaleMode(1)
-                r.mcells.Push(reg)
+        if mbmps.Count() = bmps.Count()
+            mc = []
+            for i = 0 to sh.yaws * sh.frames - 1
+                q = sh.cells[i]
+                rw = sh.rows[Int(i / sh.frames)]
+                reg = aqSubRegion(mbmps[q[0]], mbmps[q[0]].GetWidth() - q[1] - rw[0], q[2], rw[0], rw[1])
+                if reg = invalid then exit for
+                mc.Push(reg)
             end for
-        end for
+            if mc.Count() = sh.yaws * sh.frames then r.mcells = mc
+        end if
     end if
-    aqSheetDone(r)
-    return r
-end function
-
-' Legacy sheet (swim right, swim left, turn right->head-on->left, turn back):
-' rows 0 and 6 are the swim cycles, rows 1-5 still frames of the first turn at
-' the matching angle, rows 7-11 repeat rows 5-1 (a fish heading away is shown
-' heading toward us). TODO: delete with the SceneGraph fallback.
-function aqLegacySheet(sh as object, uri as string) as object
-    bmp = CreateObject("roBitmap", uri)
-    regions = {}
-    r = { cw: sh.cw, ch: sh.ch, frames: sh.swim, yaws: 12, yawStep: 30, yaw0: 0, mirror: false, widths: invalid, scale: 1, cells: [], mcells: invalid }
-    for row = 0 to 11
-        q = row
-        if q > 6 then q = 12 - q
-        for f = 0 to sh.swim - 1
-            if q = 0
-                i = f
-            else if q = 6
-                i = sh.swim + f
-            else
-                c = 1 - q * 30 / 90
-                i = 2 * sh.swim + Int((sh.turn - 1) * aqAtan2(Sqr(1 - c * c), c) / 3.1415927 + 0.5)
-            end if
-            r.cells.Push(aqCell(bmp, regions, sh, i))
-        end for
+    ' the largest cell of any row, for per-fish mirror bitmaps
+    r.mw = 0
+    r.mh = 0
+    for each q in sh.rows
+        if q[0] > r.mw then r.mw = q[0]
+        if q[1] > r.mh then r.mh = q[1]
     end for
-    aqSheetDone(r)
-    return r
-end function
-' Derived fields: the half-cycle frame offset that makes a mirrored view match
-' the unmirrored one at head-on and tail-on (the body wave and head sway both
-' reverse half a beat on), and whether rows wrap round a full circle.
-sub aqSheetDone(r as object)
+    ' the half-cycle frame offset that makes a mirrored view match the
+    ' unmirrored one at head-on and tail-on (the body wave and head sway both
+    ' reverse half a beat on)
     r.half = Int(r.frames / 2)
-    r.full = not r.mirror
     r.last = r.yaws - 1
-    if not r.mirror then r.widths = invalid   ' stretching is only for the 15 degree views
-end sub
-
-function aqCell(bmp as object, regions as object, sh as object, i as integer) as object
-    key = i.ToStr()
-    if regions[key] = invalid
-        reg = CreateObject("roRegion", bmp, (i mod sh.cols) * sh.cw, Int(i / sh.cols) * sh.ch, sh.cw, sh.ch)
-        reg.SetScaleMode(1)
-        regions[key] = reg
-    end if
-    return regions[key]
+    return r
 end function
 
 ' ---------------------------------------------------------------- population
@@ -174,6 +138,7 @@ end function
 ' yTop/yBot bound the fish's centre (at depth scale 1); speeds are per unit of
 ' fish scale.
 function aqAddFish(aq as object, g as object, name as string, yTop as float, yBot as float) as object
+    if aq.sheets[name] = invalid then return invalid   ' its sheet didn't load
     s = g.fishS
     sp = aq.spec[name]
     f = {
@@ -188,8 +153,12 @@ function aqAddFish(aq as object, g as object, name as string, yTop as float, yBo
         idle: false, modeT: 0, turnDir: 0
         pitch: 0, pitchWant: 0, w: 0, wp: 0, tick: Int(Rnd(0) * 3)
         phase: Rnd(0), beat: sp.freq, beatK: aqRand(0.85, 1.15), bobPh: aqRand(0, 6.28), bobK: 0
-        row: 0, flip: false, stretch: 1, mirIdx: -1
+        row: 0, flip: false, stretch: 1, mirIdx: [-1, -1], mirRow: [-1, -1], mirBmps: invalid
+        ' off-screen fish update every 4th frame (aqUpdate): their slot and the
+        ' time saved up since their last update
+        slot: aq.fishCount mod 4, slowDt: 0
     }
+    aq.fishCount = aq.fishCount + 1
     f.speed = f.speedS * f.temper * aqRand(0.85, 1.15)
     f.v = f.speed
     f.vT = f.speed
@@ -203,6 +172,40 @@ function aqAddFish(aq as object, g as object, name as string, yTop as float, yBo
     f.yaw = aqRand(0, 0.3)
     if Rnd(0) < 0.5 then f.yaw = f.yaw + 3.1415927
     aqFace(f)
+    ' Slow beaters (fewer than 15 swim frames a second at their base rate:
+    ' pleco, betta, angelfish, discus) blend each swim frame into the next
+    ' (aqDrawFish); at 8 frames a cycle their picture otherwise changes only
+    ' every 70-125 ms, every 300 ms at rest, which reads as chunky.
+    f.blend = f.sh.frames * sp.freq < 15
+    ' A fish of a species without a whole mirrored sheet gets its own mirror
+    ' bitmaps now, at load, while texture memory is easy to account for: one
+    ' cell slot, or two for a blending fish (this frame and the next), each a
+    ' bitmap of its own so clearing one never touches the other; if they can't
+    ' be had, the fish is drawn unmirrored when it faces the other way.
+    if f.sh.mcells = invalid
+        slots = 1
+        if f.blend then slots = 2
+        bmps = []
+        regsAll = []
+        for k = 0 to slots - 1
+            b = CreateObject("roBitmap", { width: f.sh.mw, height: f.sh.mh, AlphaEnable: false })
+            if b = invalid then exit for
+            b.Clear(0)
+            regs = []
+            for each q in f.sh.rows
+                reg = aqSubRegion(b, 0, 0, q[0], q[1])
+                if reg = invalid then exit for
+                regs.Push(reg)
+            end for
+            if regs.Count() < f.sh.rows.Count() then exit for
+            bmps.Push(b)
+            regsAll.Push(regs)
+        end for
+        if bmps.Count() = slots
+            f.mirBmps = bmps
+            f.mirRegs = regsAll
+        end if
+    end if
     g.fish.Push(f)
     return f
 end function
@@ -210,12 +213,13 @@ end function
 ' A school shares a goal that hops every few seconds; each member swims to the
 ' goal plus its own jitter, so the group stretches and regroups naturally.
 sub aqAddSchool(aq as object, g as object, name as string, count as integer, yTop as float, yBot as float, hop as object, pauseRange as object)
+    if aq.sheets[name] = invalid then return   ' its sheet didn't load
     s = g.fishS
     sp = aq.spec[name]
     sc = {
         b: [300, yTop, g.w - 300, yBot]
         zLo: sp.zBand[0], zHi: sp.zBand[1]
-        hop: [hop[0] * s, hop[1] * s], pauseRange: pauseRange, nextAt: aqRand(pauseRange[0], pauseRange[1])
+        hop: [hop[0] * s, hop[1] * s], pauseRange: pauseRange, wait: aqRand(pauseRange[0], pauseRange[1])
         members: []
     }
     sc.goal = [aqRand(sc.b[0], sc.b[2]), aqRand(sc.b[1], sc.b[3]), aqRand(sc.zLo, sc.zHi)]
@@ -237,18 +241,20 @@ sub aqAddSchool(aq as object, g as object, name as string, count as integer, yTo
     aq.schools.Push(sc)
 end sub
 
-' Hop each school's goal when its pause is up. Members re-read the goal when
-' they next pick a target, so a hop never interrupts anyone.
-sub aqUpdateSchools(aq as object, t as float)
+' Hop each school's goal when its pause is up (a countdown of dt, so it is
+' exact however long the screensaver runs). Members re-read the goal when they
+' next pick a target, so a hop never interrupts anyone.
+sub aqUpdateSchools(aq as object, dt as float)
     for each sc in aq.schools
-        if t >= sc.nextAt
+        sc.wait = sc.wait - dt
+        if sc.wait <= 0
             b = sc.b
             dir = 1
             if Rnd(0) < 0.5 then dir = -1
             x = sc.goal[0] + dir * aqRand(sc.hop[0], sc.hop[1])
             if x < b[0] or x > b[2] then x = sc.goal[0] - dir * aqRand(sc.hop[0], sc.hop[1])
             sc.goal = [aqClamp(x, b[0], b[2]), aqRand(b[1], b[3]), aqRand(sc.zLo, sc.zHi)]
-            sc.nextAt = t + aqRand(sc.pauseRange[0], sc.pauseRange[1])
+            sc.wait = aqRand(sc.pauseRange[0], sc.pauseRange[1])
         end if
     end for
 end sub
@@ -362,8 +368,8 @@ sub aqFace(f as object)
 end sub
 
 ' Which sheet row shows the fish's yaw, mirrored or not, and how much to stretch
-' it horizontally. On a mirror sheet a yaw past head-on or tail-on is the view
-' reflected about 90 degrees, drawn flipped; the row coordinate is continuous
+' it horizontally. A yaw past head-on or tail-on is the view reflected about 90
+' degrees, drawn mirrored; the row coordinate is continuous
 ' through that reflection, so the flip lands between two identical views. The
 ' row changes where the two candidate rows need equally large stretches (with
 ' 4 % hysteresis), so the switch shows no jump in width.
@@ -371,45 +377,34 @@ sub aqView(f as object)
     sh = f.sh
     deg = f.yaw * 57.29578
     flip = false
-    if sh.mirror
-        if deg > 180 then deg = deg - 360
-        if deg > 90
-            deg = 180 - deg
-            flip = true
-        else if deg < -90
-            deg = -180 - deg
-            flip = true
-        end if
+    if deg > 180 then deg = deg - 360
+    if deg > 90
+        deg = 180 - deg
+        flip = true
+    else if deg < -90
+        deg = -180 - deg
+        flip = true
     end if
     rp = (deg - sh.yaw0) / sh.yawStep
+    if rp < 0 then rp = 0
+    if rp > sh.last then rp = sh.last
+    lo = Int(rp)
+    if lo >= sh.last then lo = sh.last - 1
+    ws = sh.widths
+    wl = ws[lo]
+    w = wl + (ws[lo + 1] - wl) * (rp - lo)
     row = f.row
-    if sh.widths = invalid
-        ' full circle of views, no stretch: nearest row, 5 degrees of hysteresis
-        d = rp - row
-        if d > sh.yaws / 2 then d = d - sh.yaws
-        if d < -sh.yaws / 2 then d = d + sh.yaws
-        if row < 0 or Abs(d) > 0.5 + 5 / sh.yawStep then row = Int(rp + 0.5) mod sh.yaws
-        f.stretch = 1
-    else
-        if rp < 0 then rp = 0
-        if rp > sh.last then rp = sh.last
-        lo = Int(rp)
-        if lo >= sh.last then lo = sh.last - 1
-        ws = sh.widths
-        wl = ws[lo]
-        w = wl + (ws[lo + 1] - wl) * (rp - lo)
-        if row <> lo and row <> lo + 1
-            row = lo
-            if rp - lo > 0.5 then row = lo + 1
-        end if
-        other = lo + lo + 1 - row
-        rc = w / ws[row]
-        if rc < 1 then rc = 1 / rc
-        ro = w / ws[other]
-        if ro < 1 then ro = 1 / ro
-        if ro * 1.04 < rc then row = other
-        f.stretch = w / ws[row]
+    if row <> lo and row <> lo + 1
+        row = lo
+        if rp - lo > 0.5 then row = lo + 1
     end if
+    other = lo + lo + 1 - row
+    rc = w / ws[row]
+    if rc < 1 then rc = 1 / rc
+    ro = w / ws[other]
+    if ro < 1 then ro = 1 / ro
+    if ro * 1.04 < rc then row = other
+    f.stretch = w / ws[row]
     f.row = row
     f.flip = flip
 end sub
@@ -487,10 +482,12 @@ sub aqSteer(f as object)
     if f.z > 1 then f.z = 1
 end sub
 
-' One frame of one fish (design section 4.4, steps 3-9). fr holds the frame's
-' shared values: t, dt, the easing factor for the beat rate and the bob angle.
-sub aqUpdateFish(f as object, fr as object, steer as boolean)
-    dt = fr.dt
+' One frame (or, off screen, four frames' worth) of one fish (design section
+' 4.4, steps 3-9). fr holds the frame's shared values: the easing factor for
+' the beat rate and the bob angle. view = false skips choosing the sheet row,
+' which only matters once the fish is drawn. The hot fields are worked on in
+' locals and written back once.
+sub aqUpdateFish(f as object, fr as object, dt as float, steer as boolean, view as boolean)
     f.modeT = f.modeT - dt
     if steer then aqSteer(f)
     c = f.c
@@ -499,106 +496,144 @@ sub aqUpdateFish(f as object, fr as object, steer as boolean)
     ' to the angle left (easing out), capped at the species rate, and reached
     ' with capped angular acceleration (easing in), so neither the heading nor
     ' its rate of change ever jumps. A reversal keeps to the arc it chose.
-    dyaw = f.yawWant - f.yaw
+    yaw = f.yaw
+    dyaw = f.yawWant - yaw
     if dyaw > 3.1415927 then dyaw = dyaw - 6.2831853
     if dyaw < -3.1415927 then dyaw = dyaw + 6.2831853
     if f.turnDir > 0 and dyaw < 0 then dyaw = dyaw + 6.2831853
     if f.turnDir < 0 and dyaw > 0 then dyaw = dyaw - 6.2831853
     ad = Abs(dyaw)
     ww = dyaw * 2.5
-    if ww > c.yawRate then ww = c.yawRate
-    if ww < -c.yawRate then ww = -c.yawRate
-    dw = ww - f.w
+    rate = c.yawRate
+    if ww > rate then ww = rate
+    if ww < -rate then ww = -rate
+    w = f.w
+    dw = ww - w
     a = c.yawAcc * dt
     if dw > a then dw = a
     if dw < -a then dw = -a
-    f.w = f.w + dw
-    f.yaw = f.yaw + f.w * dt
-    if f.yaw >= 6.2831853 then f.yaw = f.yaw - 6.2831853
-    if f.yaw < 0 then f.yaw = f.yaw + 6.2831853
-    ww = (f.pitchWant - f.pitch) * 2
-    if ww > c.pitchRate then ww = c.pitchRate
-    if ww < -c.pitchRate then ww = -c.pitchRate
-    dw = ww - f.wp
+    w = w + dw
+    yaw = yaw + w * dt
+    if yaw >= 6.2831853 then yaw = yaw - 6.2831853
+    if yaw < 0 then yaw = yaw + 6.2831853
+    f.w = w
+    f.yaw = yaw
+    pitch = f.pitch
+    ww = (f.pitchWant - pitch) * 2
+    rate = c.pitchRate
+    if ww > rate then ww = rate
+    if ww < -rate then ww = -rate
+    wp = f.wp
+    dw = ww - wp
     a = c.pitchAcc * dt
     if dw > a then dw = a
     if dw < -a then dw = -a
-    f.wp = f.wp + dw
-    f.pitch = f.pitch + f.wp * dt
+    wp = wp + dw
+    pitch = pitch + wp * dt
+    f.wp = wp
+    f.pitch = pitch
 
     ' speed eases toward the target (about 1 s from rest), slowing into turns
     want = f.vT
     if ad > 0.3 then want = want * (1 - 0.13 * ad)
+    v = f.v
     dv = 0.8 * f.speedS * dt
-    if f.v < want - dv
-        f.v = f.v + dv
-    else if f.v > want + dv
-        f.v = f.v - dv
+    if v < want - dv
+        v = v + dv
+    else if v > want + dv
+        v = v - dv
     else
-        f.v = want
+        v = want
     end if
+    f.v = v
 
     ' integrate along the heading; a fish further back covers fewer px. The
     ' trig is kept for the draw.
-    f.cy = Cos(f.yaw)
-    f.sy = Sin(f.yaw)
-    cp = Cos(f.pitch)
-    vk = f.v * (1 + 0.35 * f.z) * dt   ' 0.35 = aqDepthK()
-    f.x = f.x + cp * f.cy * vk
-    f.y = f.y - Sin(f.pitch) * vk
-    f.z = f.z + cp * f.sy * vk / 600
+    cy = Cos(yaw)
+    sy = Sin(yaw)
+    f.cy = cy
+    f.sy = sy
+    cp = Cos(pitch)
+    z = f.z
+    vk = v * (1 + 0.35 * z) * dt   ' 0.35 = aqDepthK()
+    f.x = f.x + cp * cy * vk
+    y = f.y - Sin(pitch) * vk
+    f.z = z + cp * sy * vk / 600
     ' resting fish bob gently; the bob fades in and out rather than starting dead
-    if f.idle and f.driftS > 0
-        if f.bobK < 1 then f.bobK = f.bobK + dt
-    else if f.bobK > 0
-        f.bobK = f.bobK - dt
+    idle = f.idle
+    bobK = f.bobK
+    if idle and f.driftS > 0
+        if bobK < 1 then bobK = bobK + dt
+    else if bobK > 0
+        bobK = bobK - dt
     end if
-    if f.bobK > 0 then f.y = f.y + 6 * f.bobK * Sin(fr.bob + f.bobPh) * dt * f.s
+    if bobK > 0 then y = y + 6 * bobK * Sin(fr.bob + f.bobPh) * dt * f.s
+    f.bobK = bobK
+    f.y = y
 
     ' tail beat follows the speed; a resting fish fans slowly
-    if f.idle
+    if idle
         beat = 0.4
     else
-        beat = f.v / f.speedS
+        beat = v / f.speedS
         if beat < 0.4 then beat = 0.4
         if beat > 1.6 then beat = 1.6
     end if
-    f.beat = f.beat + (c.freq * beat * f.beatK - f.beat) * fr.ease
-    f.phase = f.phase + f.beat * dt
-    if f.phase >= 1 then f.phase = f.phase - Int(f.phase)
+    k = dt * 2
+    if k > 1 then k = 1
+    f.beat = f.beat + (c.freq * beat * f.beatK - f.beat) * k
+    ph = f.phase + f.beat * dt
+    if ph >= 1 then ph = ph - Int(ph)
+    f.phase = ph
 
-    aqView(f)
+    if view then aqView(f)
 end sub
 
 ' ---------------------------------------------------------------- draw
 
-' The mirror image of sheet cell idx, for a fish facing the other half of the
-' circle. Never drawn with a negative scale at an angle: on the Roku 4660X a
-' DrawTransformedObject with negative scaleX and theta <> 0 turns the sprite
-' 180 degrees (an upside-down fish) instead of mirroring it, while brs-engine
-' mirrors it; at theta = 0 both mirror correctly. So each mirrored fish keeps a
-' small bitmap holding the mirror image of its current cell, made at theta 0
-' (with alpha off, a straight copy) whenever the cell changes, and is drawn
-' from it with positive scales like any other fish. Species with many fast-
-' beating fish (aqPreMirrored) have a whole mirrored sheet instead: re-making
-' cells for a school of neons cost the device about 3 ms a frame.
-function aqMirrored(f as object, sh as object, idx as integer) as object
-    if f.mirIdx = idx then return f.mir
-    if f.mirBmp = invalid
-        f.mirBmp = CreateObject("roBitmap", { width: sh.cw, height: sh.ch, AlphaEnable: false })
-        f.mir = CreateObject("roRegion", f.mirBmp, 0, 0, sh.cw, sh.ch)
-        f.mir.SetScaleMode(1)
-    end if
-    f.mirBmp.Clear(0)
-    f.mirBmp.DrawScaledObject(sh.cw, 0, -1, 1, sh.cells[idx])
-    f.mirIdx = idx
-    return f.mir
+' The mirror image of sheet cell idx (of row `row`), for a fish facing the
+' other half of the circle. Never drawn with a negative scale at an angle: on
+' the Roku 4660X a DrawTransformedObject with negative scaleX and theta <> 0
+' turns the sprite 180 degrees (an upside-down fish) instead of mirroring it,
+' while brs-engine mirrors it; at theta = 0 both mirror correctly. So a fish
+' keeps a small bitmap (allocated in aqAddFish) holding the mirror image of its
+' current cell, made at theta 0 whenever the cell changes, and is drawn from it
+' with positive scales like any other fish. Species with many fast-beating fish
+' (aqPreMirrored) have a whole mirrored sheet instead.
+' The copy is made with alpha off, so it overwrites every pixel of the cell's
+' rectangle (checked in the emulator by reading the pixels back); the bitmap is
+' only cleared when the row, and so the rectangle, changes. A blending fish
+' has two slots, two bitmaps (this swim frame and the next); keep is the slot
+' that must not be replaced (-1: any). Swim-frame changes are capped at aq.mirLeft copies per
+' frame; a change of row always copies, so the cell shown always matches the
+' row's stretch. Returns the slot holding cell idx; -2 - slot when capped and
+' that slot holds an older frame of the same row (shown for a frame more); or
+' -1 when the fish has no mirror bitmap (out of texture memory) and must be
+' drawn unmirrored.
+function aqMirrored(aq as object, f as object, sh as object, row as integer, idx as integer, keep as integer) as integer
+    if f.mirBmps = invalid then return -1
+    mi = f.mirIdx
+    if mi[0] = idx then return 0
+    if f.mirRegs.Count() > 1 and mi[1] = idx then return 1
+    k = 0
+    if keep = 0 then k = 1
+    mr = f.mirRow
+    if aq.mirLeft <= 0 and mr[k] = row then return -2 - k
+    aq.mirLeft = aq.mirLeft - 1
+    b = f.mirBmps[k]
+    ' a new rectangle: clear what a bigger row may have left around it
+    if mr[k] >= 0 and mr[k] <> row then b.Clear(0)
+    q = sh.rows[row]
+    b.DrawScaledObject(q[0], 0, -1, 1, sh.cells[idx])
+    mi[k] = idx
+    mr[k] = row
+    return k
 end function
 
 ' One group's fish, back to front, ox = the layer's offset. Pitch shows as a
 ' screen rotation of profile views, bank (leaning into the turn) as a rotation
 ' of head-on and tail-on views; g blends the two by how side-on the fish is.
-sub aqDrawFish(aq as object, screen as object, g as object, ox as float, t as float)
+sub aqDrawFish(aq as object, screen as object, g as object, ox as float)
     list = g.fish
     list.SortBy("z")
     shadowY = g.shadowY
@@ -618,8 +653,10 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float, t as fl
                 ' a soft blob on the gravel, darker the closer the fish swims to it
                 w = 0.8 * sh.cw * s
                 h = 0.18 * sh.cw * s
-                a = 0.45 * aqClamp(1 - (shadowY - sy) / 650, 0.08, 1)
-                screen.DrawScaledObject(Int(fx - w / 2 + 8 * f.s), Int(shadowY - h / 2), w / 256, h / 64, shadowBm, aqRgbaAlpha(a))
+                a = 1 - (shadowY - sy) / 650
+                if a < 0.08 then a = 0.08
+                if a > 1 then a = 1
+                screen.DrawScaledObject(Int(fx - w / 2 + 8 * f.s), Int(shadowY - h / 2), w / 256, h / 64, shadowBm, &hFFFFFF00 + Int(Int(0.45 * a * 20 + 0.5) * 12.75))
             end if
 
             gp = 1.5 * f.cy
@@ -631,19 +668,46 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float, t as fl
             ' one opaque fish: the row's view, stretched along its length to the
             ' true angle; for the mirrored half, the mirror image of the cell
             ' half a beat on (so the mirror of the cycle matches at the switch)
-            fr = Int(f.phase * sh.frames)
+            row = f.row
+            p = f.phase * sh.frames
+            fr = Int(p)
+            ' the next swim frame, blended in on top (slow beaters only), at the
+            ' fraction of the way to it in quarters; -1 = none
+            idxB = -1
+            u = 0
+            if f.blend
+                u = Int((p - fr) * 4) / 4
+                if u > 0 then idxB = row * sh.frames + (fr + 1) mod sh.frames
+            end if
+            cellB = invalid
             if f.flip
+                idx = row * sh.frames + (fr + sh.half) mod sh.frames
+                if idxB >= 0 then idxB = row * sh.frames + (fr + 1 + sh.half) mod sh.frames
                 if sh.mcells <> invalid
-                    cell = sh.mcells[f.row * sh.frames + (fr + sh.half) mod sh.frames]
+                    cell = sh.mcells[idx]
+                    if idxB >= 0 then cellB = sh.mcells[idxB]
                 else
-                    cell = aqMirrored(f, sh, f.row * sh.frames + (fr + sh.half) mod sh.frames)
+                    k = aqMirrored(aq, f, sh, row, idx, -1)
+                    if k >= 0
+                        cell = f.mirRegs[k][row]
+                        if idxB >= 0
+                            kb = aqMirrored(aq, f, sh, row, idxB, k)
+                            if kb >= 0 then cellB = f.mirRegs[kb][row]
+                        end if
+                    else if k <= -2
+                        cell = f.mirRegs[-2 - k][row]   ' last frame's, for a frame more
+                    else
+                        cell = sh.cells[idx]           ' no mirror bitmap: unmirrored
+                    end if
                 end if
             else
-                cell = sh.cells[f.row * sh.frames + fr]
+                cell = sh.cells[row * sh.frames + fr]
+                if idxB >= 0 then cellB = sh.cells[idxB]
             end if
+            q = sh.rows[row]
             sx = s * f.stretch
-            hw = sh.cw * sx / 2
-            hh = sh.ch * s / 2
+            hw = q[0] * sx / 2
+            hh = q[1] * s / 2
             c = Cos(theta * 0.017453293)
             sn = Sin(theta * 0.017453293)
             x = Int(fx - (hw * c + hh * sn))
@@ -651,13 +715,16 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float, t as fl
             ' fades a little into the water toward the back of its layer, in
             ' steps of 1/40 (too fine to see; they bound the emulator's copies)
             ' (and the far layer by the haze in front of it)
-            if f.z < -0.04 or ak < 1
-                a = ak
-                if f.z < 0 then a = a * (1 + 0.3 * f.z)
+            a = ak
+            if f.z < 0 then a = a * (1 + 0.3 * f.z)
+            if a < 0.988
                 screen.DrawTransformedObject(x, y, theta, sx, s, cell, &hFFFFFF00 + Int(Int(a * 40 + 0.5) * 6.375))
             else
                 screen.DrawTransformedObject(x, y, theta, sx, s, cell)
             end if
+            ' the next swim frame fading in over this one (the one under it stays
+            ' opaque, so the fish never turns see-through)
+            if cellB <> invalid then screen.DrawTransformedObject(x, y, theta, sx, s, cellB, &hFFFFFF00 + Int(Int(a * u * 40 + 0.5) * 6.375))
         end if
     end for
 end sub

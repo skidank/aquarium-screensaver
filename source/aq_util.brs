@@ -35,15 +35,13 @@ function aqRgbaAlpha(a as float) as integer
     return &hFFFFFF00 + Int(q * 255 / 20)
 end function
 
-' An angle in radians brought into -pi..pi.
-function aqWrapPi(a as float) as float
-    while a > 3.1415927
-        a = a - 6.2831853
-    end while
-    while a < -3.1415927
-        a = a + 6.2831853
-    end while
-    return a
+' A region of bmp with bilinear scaling, or invalid if bmp is invalid or the
+' region can't be made (both mean texture memory ran short).
+function aqSubRegion(bmp as dynamic, x as integer, y as integer, w as integer, h as integer) as dynamic
+    if bmp = invalid then return invalid
+    r = CreateObject("roRegion", bmp, x, y, w, h)
+    if r <> invalid then r.SetScaleMode(1)
+    return r
 end function
 
 ' Draw region `src` scaled by (sx, sy) and rotated theta degrees (CCW positive)

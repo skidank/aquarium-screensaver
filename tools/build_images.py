@@ -214,8 +214,10 @@ def caustics():
     # same pattern fading in over its top 30%, for the strip lying across the substrate
     t = np.asarray(tile).copy()
     t[..., 3] = (t[..., 3] * np.clip(np.arange(n) / (0.3 * n), 0, 1)[:, None]).astype(np.uint8)
-    # only ever drawn at half size
-    Image.fromarray(t, "RGBA").resize((n // 2, n // 2), Image.LANCZOS).save(os.path.join(OUT, "caustics_strip.png"))
+    # only ever drawn at half size, and only rows 60..300 of that: above, the fade-in
+    # is under 1 % once drawn; below, the strip is off the bottom of the screen
+    half = Image.fromarray(t, "RGBA").resize((n // 2, n // 2), Image.LANCZOS)
+    half.crop((0, 60, n // 2, 300)).save(os.path.join(OUT, "caustics_strip.png"))
 
 def bubble():
     n = 32
@@ -249,7 +251,8 @@ def shadow():
     Image.fromarray(img, "RGBA").save(os.path.join(OUT, "shadow.png"))
 
 def vignette():
-    w, h = 960, 540
+    # quarter size: a smooth gradient, drawn 4x (alpha within 2/255 of half size)
+    w, h = 480, 270
     ys, xs = np.mgrid[0:h, 0:w]
     nx, ny = xs / w * 2 - 1, ys / h * 2 - 1
     alpha = np.clip((np.hypot(nx * 0.9, ny) - 0.55) / 0.9, 0, 1) ** 1.6 * 0.75

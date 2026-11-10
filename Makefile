@@ -38,11 +38,10 @@ $(EMU)/brs.api.js:
 	cp $(EMU)/pkg/brs-scenegraph-$(SG_VERSION)/package/assets/common.zip $(EMU)/assets/
 
 preview: $(EMU)/brs.api.js
-	@rm -rf $(PREVIEW) && mkdir -p $(PREVIEW)/source $(PREVIEW)/components $(PREVIEW)/images
+	@rm -rf $(PREVIEW) && mkdir -p $(PREVIEW)/source $(PREVIEW)/images
 	cp $(REPO)/manifest $(PREVIEW)/
 	cp $(REPO)/source/screensaver.brs $(REPO)/source/aq_*.brs $(PREVIEW)/source/
 	printf 'sub Main()\n    RunScreenSaver()\nend sub\n' > $(PREVIEW)/source/main.brs
-	cp -R $(REPO)/components/aquarium $(PREVIEW)/components/
 	cp -R $(REPO)/images/aquarium $(PREVIEW)/images/
 	rm -f $(EMU)/aquarium.zip && cd $(PREVIEW) && zip -qr ../../$(EMU)/aquarium.zip . -x '*.DS_Store'
 	cp tools/emulator/index.html $(EMU)/
