@@ -72,7 +72,7 @@ end function
 ' covers -90..90 and the engine flips it for the rest; a sheet too big for one
 ' texture comes as pages of whole rows (sheet_<name>.png, sheet_<name>_1.png,
 ' ...). Each region scales bilinearly; the fish's pivot is the cell centre.
-function aqSheet(sh as object, uri as string) as object
+function aqSheet(sh as object, uri as string, preMirror as boolean) as object
     if sh.yaws = invalid then return aqLegacySheet(sh, uri)
     r = { cw: sh.cw, ch: sh.ch, frames: sh.frames, yaws: sh.yaws, yawStep: sh.yawStep, yaw0: 0, mirror: sh.mirror = true, widths: sh.widths, scale: 1 }
     if sh.yaw0 <> invalid then r.yaw0 = sh.yaw0
@@ -96,6 +96,29 @@ function aqSheet(sh as object, uri as string) as object
             r.cells.Push(aqCell(bmps[k], regions, sh, (row mod per) * sh.frames + f))
         end for
     end for
+    ' A whole mirrored copy of the sheet (see aqMirrored for why mirroring is
+    ' never done at draw time): cell (row, f) lands at column cols - 1 - f.
+    r.mcells = invalid
+    if preMirror and r.mirror
+        r.mcells = []
+        mbmps = []
+        for each b in bmps
+            m = CreateObject("roBitmap", { width: b.GetWidth(), height: b.GetHeight(), AlphaEnable: false })
+            m.Clear(0)
+            m.DrawScaledObject(b.GetWidth(), 0, -1, 1, b)
+            m.Finish()
+            mbmps.Push(m)
+        end for
+        for row = 0 to sh.yaws - 1
+            k = Int(row / per)
+            for f = 0 to sh.frames - 1
+                i = (row mod per) * sh.frames + f
+                reg = CreateObject("roRegion", mbmps[k], (sh.cols - 1 - (i mod sh.cols)) * sh.cw, Int(i / sh.cols) * sh.ch, sh.cw, sh.ch)
+                reg.SetScaleMode(1)
+                r.mcells.Push(reg)
+            end for
+        end for
+    end if
     aqSheetDone(r)
     return r
 end function
@@ -107,7 +130,7 @@ end function
 function aqLegacySheet(sh as object, uri as string) as object
     bmp = CreateObject("roBitmap", uri)
     regions = {}
-    r = { cw: sh.cw, ch: sh.ch, frames: sh.swim, yaws: 12, yawStep: 30, yaw0: 0, mirror: false, widths: invalid, scale: 1, cells: [] }
+    r = { cw: sh.cw, ch: sh.ch, frames: sh.swim, yaws: 12, yawStep: 30, yaw0: 0, mirror: false, widths: invalid, scale: 1, cells: [], mcells: invalid }
     for row = 0 to 11
         q = row
         if q > 6 then q = 12 - q
@@ -165,7 +188,7 @@ function aqAddFish(aq as object, g as object, name as string, yTop as float, yBo
         idle: false, modeT: 0, turnDir: 0
         pitch: 0, pitchWant: 0, w: 0, wp: 0, tick: Int(Rnd(0) * 3)
         phase: Rnd(0), beat: sp.freq, beatK: aqRand(0.85, 1.15), bobPh: aqRand(0, 6.28), bobK: 0
-        row: 0, flip: false, stretch: 1
+        row: 0, flip: false, stretch: 1, mirIdx: -1
     }
     f.speed = f.speedS * f.temper * aqRand(0.85, 1.15)
     f.v = f.speed
@@ -549,6 +572,29 @@ end sub
 
 ' ---------------------------------------------------------------- draw
 
+' The mirror image of sheet cell idx, for a fish facing the other half of the
+' circle. Never drawn with a negative scale at an angle: on the Roku 4660X a
+' DrawTransformedObject with negative scaleX and theta <> 0 turns the sprite
+' 180 degrees (an upside-down fish) instead of mirroring it, while brs-engine
+' mirrors it; at theta = 0 both mirror correctly. So each mirrored fish keeps a
+' small bitmap holding the mirror image of its current cell, made at theta 0
+' (with alpha off, a straight copy) whenever the cell changes, and is drawn
+' from it with positive scales like any other fish. Species with many fast-
+' beating fish (aqPreMirrored) have a whole mirrored sheet instead: re-making
+' cells for a school of neons cost the device about 3 ms a frame.
+function aqMirrored(f as object, sh as object, idx as integer) as object
+    if f.mirIdx = idx then return f.mir
+    if f.mirBmp = invalid
+        f.mirBmp = CreateObject("roBitmap", { width: sh.cw, height: sh.ch, AlphaEnable: false })
+        f.mir = CreateObject("roRegion", f.mirBmp, 0, 0, sh.cw, sh.ch)
+        f.mir.SetScaleMode(1)
+    end if
+    f.mirBmp.Clear(0)
+    f.mirBmp.DrawScaledObject(sh.cw, 0, -1, 1, sh.cells[idx])
+    f.mirIdx = idx
+    return f.mir
+end function
+
 ' One group's fish, back to front, ox = the layer's offset. Pitch shows as a
 ' screen rotation of profile views, bank (leaning into the turn) as a rotation
 ' of head-on and tail-on views; g blends the two by how side-on the fish is.
@@ -558,7 +604,6 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float, t as fl
     shadowY = g.shadowY
     if shadowY <> invalid then shadowBm = aq.bm["shadow.png"]
     dk = aqDepthK()
-    flipUp = aq.flipUp
     ak = g.alphaK
     for each f in list
         fx = f.x + ox
@@ -584,27 +629,25 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float, t as fl
             theta = f.pitch * 57.29578 * gp + bank * f.sy * (1 - Abs(gp))
 
             ' one opaque fish: the row's view, stretched along its length to the
-            ' true angle, flipped for the mirrored half (half a beat on, so the
-            ' mirror of the cycle matches at the switch)
+            ' true angle; for the mirrored half, the mirror image of the cell
+            ' half a beat on (so the mirror of the cycle matches at the switch)
             fr = Int(f.phase * sh.frames)
-            sx = s * f.stretch
-            hh = sh.ch * s / 2
             if f.flip
-                sx = -sx
-                fr = (fr + sh.half) mod sh.frames
-                ' a mirrored draw at exactly 0 degrees takes another path on the
-                ' device, placed like brs-engine's; keep every mirrored draw on
-                ' the rotated path and place the box where the platform puts it
-                ' (aqFlipProbe), or a fish jumps a body height as it turns
-                if theta > -0.05 and theta < 0.05 then theta = 0.05
-                if flipUp then hh = -hh
+                if sh.mcells <> invalid
+                    cell = sh.mcells[f.row * sh.frames + (fr + sh.half) mod sh.frames]
+                else
+                    cell = aqMirrored(f, sh, f.row * sh.frames + (fr + sh.half) mod sh.frames)
+                end if
+            else
+                cell = sh.cells[f.row * sh.frames + fr]
             end if
+            sx = s * f.stretch
             hw = sh.cw * sx / 2
+            hh = sh.ch * s / 2
             c = Cos(theta * 0.017453293)
             sn = Sin(theta * 0.017453293)
             x = Int(fx - (hw * c + hh * sn))
             y = Int(sy - (hh * c - hw * sn))
-            cell = sh.cells[f.row * sh.frames + fr]
             ' fades a little into the water toward the back of its layer, in
             ' steps of 1/40 (too fine to see; they bound the emulator's copies)
             ' (and the far layer by the haze in front of it)

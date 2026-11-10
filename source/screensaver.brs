@@ -27,14 +27,17 @@ sub aqRun()
     frames = 0
     nextReport = 5
     ' Pacing: 60 fps while the frames keep up. If more than 5 % of frames miss
-    ' a vsync over a 2 s window, an uneven ~45-58 fps judders worse than a
-    ' steady rate, so the loop drops to 30 fps for good: each frame is held for
-    ' exactly two vsyncs (sleep past the first, then the swap waits for the
-    ' second). Motion is dt-based, so speeds are the same at either rate.
+    ' a vsync in three 2 s windows running, an uneven ~45-58 fps judders worse
+    ' than a steady rate, so the loop drops to 30 fps for good: each frame is
+    ' held for two vsyncs (a fixed 33.3 ms schedule, sleeping to just before
+    ' each slot; the swap then lands on the next vsync). One stall (a screenshot,
+    ' a GC) never trips it. Motion is dt-based: speeds are the same at either rate.
     half = false
     slow = 0
+    badWindows = 0
     windowEnd = 2
     lastSwap = 0
+    nextAt = 0
     while true
         msg = port.GetMessage()   ' non-blocking; never Wait(0) here
         if type(msg) = "roUniversalControlEvent" then return
@@ -51,7 +54,12 @@ sub aqRun()
         aqUpdate(aq, t, dt)
         aqLap(aq, "sim")
         if half
-            holdMs = 17 - (clock.TotalMilliseconds() - lastSwap)
+            ' a fixed 33.3 ms schedule (the swap doesn't reliably block on
+            ' vsync, so holding relative to the last swap drifted to ~32 fps)
+            nextAt = nextAt + 33.333
+            now = clock.TotalMilliseconds()
+            if nextAt < now then nextAt = now
+            holdMs = Int(nextAt - now - 2)
             if holdMs > 0 then Sleep(holdMs)
         end if
         screen.SwapBuffers()
@@ -60,9 +68,10 @@ sub aqRun()
         if not half
             if now - lastSwap > 20 then slow = slow + 1
             if now / 1000 >= windowEnd
-                if slow > 6 and t > 4
+                if slow > 6 and t > 4 then badWindows = badWindows + 1 else badWindows = 0
+                if badWindows >= 3
                     half = true
-                    print "aquarium: frames not keeping up (" + slow.ToStr() + " slow in 2 s), pacing to 30 fps"
+                    print "aquarium: frames not keeping up (" + slow.ToStr() + " slow in 2 s, 3 windows running), pacing to 30 fps"
                 end if
                 slow = 0
                 windowEnd = now / 1000 + 2

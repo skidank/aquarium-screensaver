@@ -46,14 +46,17 @@ function aqCreate() as object
         frame: 0
         fr: {}
     }
-    aq.flipUp = aqFlipProbe()
     aq.prof = invalid
     if aqProfile() then aq.prof = { clock: CreateObject("roTimespan"), last: 0, ms: {} }
     for each n in ["gravel.png", "caustics_strip.png", "bubble.png", "ray.png", "shadow.png", "vignette.png"]
         aq.bm[n] = aqRegion(k.IMG + n)
     end for
     for each name in aq.meta.sheets
-        aq.sheets[name] = aqSheet(aq.meta.sheets[name], k.IMG + "sheet_" + name + ".png")
+        pre = false
+        for each n in aqPreMirrored()
+            if n = name then pre = true
+        end for
+        aq.sheets[name] = aqSheet(aq.meta.sheets[name], k.IMG + "sheet_" + name + ".png", pre)
     end for
 
     ' layers: parallax and width
@@ -316,6 +319,14 @@ sub aqDrawMidScenery(aq as object, screen as object, ox as float, t as float)
         end while
     end for
 end sub
+
+' Species given a whole mirrored copy of their sheet at load (aqSheet): the
+' small, fast-beating schools, whose per-fish mirror cells would be re-made
+' several times a frame. Texture memory decides the list: the device's pool is
+' 120 MB and the scene left ~9 MB free; these two cost ~5.3 MB.
+function aqPreMirrored() as object
+    return ["neon_tetra", "guppy"]
+end function
 
 ' Caustic sheets over the substrate: 2 drift opposite ways and shimmer; 1 is a
 ' single sliding sheet that saves ~0.75 ms of GPU per frame on the device.

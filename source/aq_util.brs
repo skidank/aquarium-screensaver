@@ -64,23 +64,3 @@ sub aqDrawPivot(screen as object, src as object, px as float, py as float, pu as
     end if
 end sub
 
-' How this platform places a DrawTransformedObject with a negative x-scale (a
-' mirrored fish) and a non-zero angle. The Roku 4660X puts the mirrored box
-' above its rotation corner, (-w, -h) in the rotated frame (measured on the
-' device: a fish mirrored at 30 or 90 degrees lands a body height off), while
-' brs-engine puts it below, (-w, +h), as both do at exactly 0 degrees. The
-' device reads back zeros from GetByteArray on drawn bitmaps, so this can only
-' prove the brs-engine placement: it draws a 16x8 block mirrored at 1 degree
-' into a scratch bitmap and looks below the corner. True = the device's way
-' (anything but a readable brs-engine result).
-function aqFlipProbe() as boolean
-    src = CreateObject("roBitmap", { width: 16, height: 8, AlphaEnable: false })
-    src.Clear(&hFFFFFFFF)
-    dst = CreateObject("roBitmap", { width: 64, height: 64, AlphaEnable: true })
-    dst.Clear(&h00000000)
-    dst.DrawTransformedObject(32, 32, 1, -1, 1, src)
-    dst.Finish()
-    below = dst.GetByteArray(24, 36, 1, 1)
-    down = below <> invalid and below.Count() >= 4 and below[3] > 128
-    return not down
-end function
