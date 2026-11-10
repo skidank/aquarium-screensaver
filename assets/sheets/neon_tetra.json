@@ -1,1 +1,1 @@
-{"cw": 84, "ch": 38, "cols": 8, "swim": 10, "turn": 30}
+{"cw": 97, "ch": 47, "cols": 8, "yaws": 13, "frames": 8, "yawStep": 15, "yaw0": -90, "mirror": true, "pages": 1, "rowsPerPage": 13, "widths": [21.1, 29.6, 47.5, 65.1, 78.8, 87.6, 90.5, 87.4, 78.5, 64.8, 47.4, 30.2, 20.7], "scale": 1.15}

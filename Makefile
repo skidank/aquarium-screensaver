@@ -12,11 +12,11 @@ REPO := ..
 images:
 	python3 tools/build_images.py
 
-# 3D sprite sheets: name, side-view length px, thickness, tail amplitude, and tail
-# beats per turn (about 2 * turnT * freq, so the beat holds its rate through a turn).
-SHEETS := discus:200:0.075:0.06:3 neon_tetra:80:0.09:0.11:3 guppy:100:0.08:0.14:2 \
-	corydoras:110:0.14:0.10:3 betta:170:0.09:0.05:2 clown_loach:190:0.11:0.11:3 \
-	angelfish:190:0.05:0.05:3 pleco:220:0.12:0.08:2
+# 3D sprite sheets: name, side-view length px, thickness, tail amplitude, and swim-cycle
+# frames per yaw view (13 views, -90..90 degrees; the engine mirrors the other half).
+SHEETS := discus:200:0.075:0.06:8 neon_tetra:80:0.09:0.11:8 guppy:100:0.08:0.14:8 \
+	corydoras:110:0.14:0.10:8 betta:170:0.09:0.05:8 clown_loach:190:0.11:0.11:8 \
+	angelfish:190:0.05:0.05:8 pleco:220:0.12:0.08:8
 
 sheets:
 	@for s in $(SHEETS); do set -- $$(echo $$s | tr : ' '); tools/fish3d/build.sh $$1 $$2 $$3 $$4 $$5 || exit 1; done
@@ -40,7 +40,7 @@ $(EMU)/brs.api.js:
 preview: $(EMU)/brs.api.js
 	@rm -rf $(PREVIEW) && mkdir -p $(PREVIEW)/source $(PREVIEW)/components $(PREVIEW)/images
 	cp $(REPO)/manifest $(PREVIEW)/
-	cp $(REPO)/source/screensaver.brs $(PREVIEW)/source/
+	cp $(REPO)/source/screensaver.brs $(REPO)/source/aq_*.brs $(PREVIEW)/source/
 	printf 'sub Main()\n    RunScreenSaver()\nend sub\n' > $(PREVIEW)/source/main.brs
 	cp -R $(REPO)/components/aquarium $(PREVIEW)/components/
 	cp -R $(REPO)/images/aquarium $(PREVIEW)/images/
