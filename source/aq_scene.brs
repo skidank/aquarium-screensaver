@@ -59,6 +59,7 @@ function aqCreate() as object
         frame: 0
         fishCount: 0
         mirLeft: 0
+        half: false
         fr: {}
     }
     aq.prof = invalid
@@ -443,7 +444,9 @@ end sub
 
 sub aqDraw(aq as object, screen as object, ms as dynamic)
     cam = aqCam(aq, ms)
-    aq.mirLeft = 2   ' per-fish mirror copies allowed this frame (aqMirrored)
+    ' per-fish mirror copies allowed this frame (aqMirrored): the same per
+    ' second at 30 fps as at 60, or the blended swim frames go stale there
+    if aq.half then aq.mirLeft = 4 else aq.mirLeft = 2
 
     ' the background tiles cover the whole screen at every pan position, so
     ' they replace a Clear, and are drawn opaque (no blending)

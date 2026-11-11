@@ -637,7 +637,10 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float)
     list = g.fish
     list.SortBy("z")
     shadowY = g.shadowY
-    if shadowY <> invalid then shadowBm = aq.bm["shadow.png"]
+    if shadowY <> invalid
+        shadowBm = aq.bm["shadow.png"]
+        if shadowBm = invalid then shadowY = invalid   ' texture failed to load: no shadows
+    end if
     dk = aqDepthK()
     ak = g.alphaK
     for each f in list

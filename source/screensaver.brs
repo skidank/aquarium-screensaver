@@ -52,6 +52,7 @@ sub RunScreenSaver()
         dt = stepMs / 1000
 
         aqLap(aq, "idle")
+        aq.half = half
         aqDraw(aq, screen, ms)
         aqUpdate(aq, ms, dt)
         aqLap(aq, "sim")
@@ -59,7 +60,14 @@ sub RunScreenSaver()
             slots = slots + 1
             nextAt = halfStart + (slots * 100) \ 3
             hold = nextAt - (ms + (clock.TotalMilliseconds() - now)) - 2
-            if hold > 0 then Sleep(Int(hold))
+            if hold > 0
+                Sleep(Int(hold))
+            else if hold < -33
+                ' more than a slot behind (a stall): restart the schedule from
+                ' here rather than running unpaced until it catches up
+                halfStart = ms + (clock.TotalMilliseconds() - now)
+                slots = 0
+            end if
         end if
         screen.SwapBuffers()
         aqLap(aq, "swap")
