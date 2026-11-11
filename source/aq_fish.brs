@@ -186,9 +186,9 @@ function aqAddFish(aq as object, g as object, name as string, yTop as float, yBo
     aqFace(f)
     ' Slow beaters (blend: pleco, betta, discus) blend each swim frame into
     ' the next (aqDrawFish) while their live frame rate (frames x beat) is
-    ' under 15 a second; otherwise their picture changes only every 70-300
-    ' ms, which reads as chunky (the discus, at 16 frames, only when it
-    ' hovers). Not the angelfish: its trailing filaments and see-through fins
+    ' under 24 a second; otherwise their picture steps every 40-300 ms, which
+    ' reads as chunky on a big near fish (the discus, at 16 frames, when it
+    ' hovers or swims slowly; seen on the device). Not the angelfish: its trailing filaments and see-through fins
     ' move far between frames, so the pair shows a double that snaps back to
     ' one at each frame change, a flicker worse than the stepping.
     f.blend = sp.blend <> invalid
@@ -646,8 +646,12 @@ function aqMirrored(aq as object, f as object, sh as object, row as integer, idx
     k = 0
     if keep = 0 then k = 1
     mr = f.mirRow
-    if aq.mirLeft <= 0 and mr[k] = row then return -2 - k
+    if aq.mirLeft <= 0 and mr[k] = row
+        aq.mirSkip = aq.mirSkip + 1
+        return -2 - k
+    end if
     aq.mirLeft = aq.mirLeft - 1
+    aq.mirCopy = aq.mirCopy + 1
     b = f.mirBmps[k]
     ' a new rectangle: clear what a bigger row may have left around it
     if mr[k] >= 0 and mr[k] <> row then b.Clear(0)
@@ -702,11 +706,17 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float)
             row = f.row
             p = f.phase * sh.frames
             fr = Int(p)
+            ' small, distant fish (g.coarse) step through every other frame of a
+            ' long cycle: invisible at their size, and it halves the mirror copies
+            ' they ask for, which otherwise starve the near fish drawn after them
+            ' (measured on the device: up to 85 copies/s skipped, a stutter)
+            coarse = g.coarse and sh.frames >= 12
+            if coarse then fr = fr - (fr mod 2)
             ' the next swim frame, blended in on top (slow beaters only), at the
             ' fraction of the way to it in quarters; -1 = none
             idxB = -1
             u = 0
-            if f.blend and sh.frames * f.beat < 15
+            if f.blend and not coarse and sh.frames * f.beat < 24
                 u = Int((p - fr) * 4) / 4
                 if u > 0 then idxB = row * sh.frames + (fr + 1) mod sh.frames
             end if

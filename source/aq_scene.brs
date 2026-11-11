@@ -59,6 +59,8 @@ function aqCreate() as object
         frame: 0
         fishCount: 0
         mirLeft: 0
+        mirCopy: 0
+        mirSkip: 0
         half: false
         fr: {}
     }
@@ -85,6 +87,8 @@ function aqCreate() as object
     aq.far = aqGroup(aq, 0.78, 0.7, invalid)
     aq.far.alphaK = 1 - (aqHaze() and 255) / 255   ' behind the haze
     aq.midBack = aqGroup(aq, 1.0, 1.0, invalid)
+    aq.far.coarse = true      ' small and distant: every other swim frame (aqDrawFish)
+    aq.midBack.coarse = true
     aq.midFront = aqGroup(aq, 1.0, 1.0, k.GRAVEL_Y + 90)
     aq.nearFish = aqGroup(aq, 1.2, 1.2, invalid)
     aq.midW = k.SCREEN_W + k.CAM
@@ -108,7 +112,7 @@ end function
 ' A group of fish inside a parallax layer p, each drawn at scale fishS (smaller
 ' further back). shadowY: fish cast a blob on the gravel there.
 function aqGroup(aq as object, p as float, fishS as float, shadowY as dynamic) as object
-    g = { p: p, w: aq.k.SCREEN_W + aq.k.CAM * p, fishS: fishS, shadowY: shadowY, fish: [], alphaK: 1 }
+    g = { p: p, w: aq.k.SCREEN_W + aq.k.CAM * p, fishS: fishS, shadowY: shadowY, fish: [], alphaK: 1, coarse: false }
     aq.groups.Push(g)
     return g
 end function
@@ -379,7 +383,7 @@ end sub
 ' small, fast-beating ones in numbers, whose per-fish mirror cells would be
 ' re-made several times a frame. Texture memory decides the list (see
 ' CLAUDE.md): these three cost ~7.3 MB; with the 16-frame angelfish/discus
-' (and 12-frame betta) sheets an estimated ~10 MB of the 120 MB pool is left, too little
+' (and 12-frame betta) sheets 8.9 MB of the 120 MB pool is left (measured), too little
 ' to add clown_loach (+7.1 MB).
 function aqPreMirrored() as object
     return ["neon_tetra", "guppy", "corydoras"]
