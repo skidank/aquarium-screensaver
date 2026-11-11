@@ -41,8 +41,8 @@ function aqSpecies() as object
         neon_tetra:  { speed: 110, freq: 4.0, pauseMin: 0, pauseMax: 1, stopChance: 0.05, turnT: 0.3, drift: 7 }
         guppy:       { speed: 80,  freq: 3.0, pauseMin: 0, pauseMax: 3, stopChance: 0.15, turnT: 0.38, drift: 6 }
         betta:       { speed: 35,  freq: 1.2, pauseMin: 2, pauseMax: 8, stopChance: 0.4, turnT: 0.75, drift: 4, blend: true }
-        angelfish:   { speed: 45,  freq: 1.4, pauseMin: 1, pauseMax: 6, stopChance: 0.3, turnT: 0.85, drift: 5 }
-        discus:      { speed: 40,  freq: 1.8, pauseMin: 1, pauseMax: 6, stopChance: 0.3, turnT: 0.8, drift: 4, blend: true }
+        angelfish:   { speed: 45,  freq: 1.4, pauseMin: 1, pauseMax: 6, stopChance: 0.3, turnT: 0.85, drift: 5, xfade: true }
+        discus:      { speed: 40,  freq: 1.8, pauseMin: 1, pauseMax: 6, stopChance: 0.3, turnT: 0.8, drift: 4, blend: true, xfade: true }
         clown_loach: { speed: 70,  freq: 2.6, pauseMin: 0, pauseMax: 2, stopChance: 0.1, turnT: 0.5, drift: 6 }
         corydoras:   { speed: 30,  freq: 3.2, pauseMin: 1, pauseMax: 4, stopChance: 0.3, turnT: 0.45, drift: 1.5, maxPitch: 12, zBand: [-0.3, 0.3], floor: true }
         pleco:       { speed: 18,  freq: 1.0, pauseMin: 15, pauseMax: 45, stopChance: 0.6, turnT: 0.9, drift: 0, maxPitch: 12, zBand: [-0.3, 0.3], floor: true, blend: true }
@@ -165,7 +165,8 @@ function aqAddFish(aq as object, g as object, name as string, yTop as float, yBo
         idle: false, modeT: 0, turnDir: 0
         pitch: 0, pitchWant: 0, w: 0, wp: 0, tick: Int(Rnd(0) * 3)
         phase: Rnd(0), beat: sp.freq, beatK: aqRand(0.85, 1.15), bobPh: aqRand(0, 6.28), bobK: 0
-        row: 0, flip: false, stretch: 1, mirIdx: [-1, -1], mirRow: [-1, -1], mirBmps: invalid
+        row: 0, flip: false, stretch: 1, vw: 1, mirIdx: [-1, -1], mirRow: [-1, -1], mirBmps: invalid
+        xfade: sp.xfade <> invalid, xT: 0, xRow: -1, xFlip: false
         ' off-screen fish update every 4th frame (aqUpdate): their slot and the
         ' time saved up since their last update
         slot: aq.fishCount mod 4, slowDt: 0
@@ -192,6 +193,10 @@ function aqAddFish(aq as object, g as object, name as string, yTop as float, yBo
     ' move far between frames, so the pair shows a double that snaps back to
     ' one at each frame change, a flicker worse than the stepping.
     f.blend = sp.blend <> invalid
+    ' xfade: big fish whose turns showed each switch between views as a step
+    ' on the device (discus, angelfish) fade the old view out over the new one
+    ' (aqView, aqDrawFish). Only while switching, so a fish held between two
+    ' views is still one clean picture, not a double exposure.
     ' A fish of a species without a whole mirrored sheet gets its own mirror
     ' bitmaps now, at load, while texture memory is easy to account for: one
     ' cell slot, or two for a blending fish (this frame and the next), each a
@@ -199,7 +204,7 @@ function aqAddFish(aq as object, g as object, name as string, yTop as float, yBo
     ' be had, the fish is drawn unmirrored when it faces the other way.
     if f.sh.mcells = invalid
         slots = 1
-        if f.blend then slots = 2
+        if f.blend or f.xfade then slots = 2
         bmps = []
         regsAll = []
         for k = 0 to slots - 1
@@ -433,6 +438,12 @@ sub aqView(f as object)
         if row = lo + 1 and rp - lo < 0.46 then row = lo
     end if
     f.stretch = w / ws[row]
+    f.vw = w
+    if f.xfade and f.row >= 0 and (row <> f.row or flip <> f.flip)
+        f.xRow = f.row
+        f.xFlip = f.flip
+        f.xT = 1
+    end if
     f.row = row
     f.flip = flip
 end sub
@@ -614,6 +625,7 @@ sub aqUpdateFish(f as object, fr as object, dt as float, steer as boolean, view 
     if ph >= 1 then ph = ph - Int(ph)
     f.phase = ph
 
+    if f.xT > 0 then f.xT = f.xT - dt / 0.15   ' a view switch fades over 150 ms
     if view then aqView(f)
 end sub
 
@@ -716,11 +728,25 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float)
             ' fraction of the way to it in quarters; -1 = none
             idxB = -1
             u = 0
-            if f.blend and not coarse and sh.frames * f.beat < 24
+            xr = -1
+            if f.xT > 0 and f.xRow >= 0
+                ' a view switch fading out: the old view over the new, in eighths
+                xr = f.xRow
+                u = Int(f.xT * 8 + 0.999) / 8
+                if u > 0.875 then u = 0.875   ' under 1: the pair's cover formula divides by 1 - au
+            else if f.blend and not coarse and sh.frames * f.beat < 24
                 u = Int((p - fr) * 4) / 4
                 if u > 0 then idxB = row * sh.frames + (fr + 1) mod sh.frames
             end if
             cellB = invalid
+            ' fading out a mirrored view: the slot still holding it is kept (the
+            ' new view goes to the other one) and shown as it is, a frame or two
+            ' stale for 150 ms, rather than re-copied every swim frame
+            oldK = -1
+            if xr >= 0 and f.xFlip and f.mirBmps <> invalid and sh.mcells = invalid
+                if f.mirRow[0] = xr then oldK = 0
+                if oldK < 0 and f.mirRow.Count() > 1 and f.mirRow[1] = xr then oldK = 1
+            end if
             if f.flip
                 idx = row * sh.frames + (fr + sh.half) mod sh.frames
                 if idxB >= 0 then idxB = row * sh.frames + (fr + 1 + sh.half) mod sh.frames
@@ -728,7 +754,7 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float)
                     cell = sh.mcells[idx]
                     if idxB >= 0 then cellB = sh.mcells[idxB]
                 else
-                    k = aqMirrored(aq, f, sh, row, idx, -1)
+                    k = aqMirrored(aq, f, sh, row, idx, oldK)
                     if k >= 0
                         cell = f.mirRegs[k][row]
                         if idxB >= 0
@@ -744,6 +770,21 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float)
             else
                 cell = sh.cells[row * sh.frames + fr]
                 if idxB >= 0 then cellB = sh.cells[idxB]
+            end if
+            ' the old view's cell (same swim frame, or for a mirrored one the
+            ' slot that still holds it)
+            if xr >= 0
+                xi = xr * sh.frames + fr
+                if f.xFlip
+                    xi = xr * sh.frames + (fr + sh.half) mod sh.frames
+                    if sh.mcells <> invalid
+                        cellB = sh.mcells[xi]
+                    else if oldK >= 0
+                        cellB = f.mirRegs[oldK][xr]
+                    end if
+                else
+                    cellB = sh.cells[xi]
+                end if
             end if
             q = sh.rows[row]
             sx = s * f.stretch
@@ -771,7 +812,18 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float)
             end if
             ' the next swim frame fading in over this one (for an opaque fish the
             ' one under it stays opaque, so the fish never turns see-through)
-            if cellB <> invalid then screen.DrawTransformedObject(x, y, theta, sx, s, cellB, &hFFFFFF00 + Int(Int(a * u * 40 + 0.5) * 6.375))
+            if cellB <> invalid
+                if xr >= 0
+                    ' the old view, stretched to the same width, placed by its own cell
+                    q = sh.rows[xr]
+                    sx = s * f.vw / sh.widths[xr]
+                    hw = q[0] * sx / 2
+                    hh = q[1] * s / 2
+                    x = Int(fx - (hw * c + hh * sn))
+                    y = Int(sy - (hh * c - hw * sn))
+                end if
+                screen.DrawTransformedObject(x, y, theta, sx, s, cellB, &hFFFFFF00 + Int(Int(a * u * 40 + 0.5) * 6.375))
+            end if
         end if
     end for
 end sub
