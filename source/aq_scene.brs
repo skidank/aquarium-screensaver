@@ -378,9 +378,9 @@ end sub
 ' Species given a whole mirrored copy of their sheet at load (aqSheet): the
 ' small, fast-beating ones in numbers, whose per-fish mirror cells would be
 ' re-made several times a frame. Texture memory decides the list (see
-' CLAUDE.md): these three cost ~7.3 MB and leave an estimated ~22 MB of the
-' device's 120 MB pool free; adding clown_loach (+7.1 MB) would leave ~15 MB,
-' and its four fish are well within the per-frame mirror cap.
+' CLAUDE.md): these three cost ~7.3 MB; with the 16-frame angelfish/discus
+' sheets an estimated ~11 MB of the device's 120 MB pool is left, too little
+' to add clown_loach (+7.1 MB).
 function aqPreMirrored() as object
     return ["neon_tetra", "guppy", "corydoras"]
 end function
@@ -446,7 +446,7 @@ sub aqDraw(aq as object, screen as object, ms as dynamic)
     cam = aqCam(aq, ms)
     ' per-fish mirror copies allowed this frame (aqMirrored): the same per
     ' second at 30 fps as at 60, or the blended swim frames go stale there
-    if aq.half then aq.mirLeft = 4 else aq.mirLeft = 2
+    if aq.half then aq.mirLeft = 6 else aq.mirLeft = 3
 
     ' the background tiles cover the whole screen at every pan position, so
     ' they replace a Clear, and are drawn opaque (no blending)

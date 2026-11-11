@@ -40,12 +40,12 @@ function aqSpecies() as object
     sp = {
         neon_tetra:  { speed: 110, freq: 4.0, pauseMin: 0, pauseMax: 1, stopChance: 0.05, turnT: 0.3, drift: 7 }
         guppy:       { speed: 80,  freq: 3.0, pauseMin: 0, pauseMax: 3, stopChance: 0.15, turnT: 0.38, drift: 6 }
-        betta:       { speed: 35,  freq: 1.2, pauseMin: 2, pauseMax: 8, stopChance: 0.4, turnT: 0.75, drift: 4 }
+        betta:       { speed: 35,  freq: 1.2, pauseMin: 2, pauseMax: 8, stopChance: 0.4, turnT: 0.75, drift: 4, blend: true }
         angelfish:   { speed: 45,  freq: 1.4, pauseMin: 1, pauseMax: 6, stopChance: 0.3, turnT: 0.85, drift: 5 }
-        discus:      { speed: 40,  freq: 1.8, pauseMin: 1, pauseMax: 6, stopChance: 0.3, turnT: 0.8, drift: 4 }
+        discus:      { speed: 40,  freq: 1.8, pauseMin: 1, pauseMax: 6, stopChance: 0.3, turnT: 0.8, drift: 4, blend: true }
         clown_loach: { speed: 70,  freq: 2.6, pauseMin: 0, pauseMax: 2, stopChance: 0.1, turnT: 0.5, drift: 6 }
         corydoras:   { speed: 30,  freq: 3.2, pauseMin: 1, pauseMax: 4, stopChance: 0.3, turnT: 0.45, drift: 1.5, maxPitch: 12, zBand: [-0.3, 0.3], floor: true }
-        pleco:       { speed: 18,  freq: 1.0, pauseMin: 15, pauseMax: 45, stopChance: 0.6, turnT: 0.9, drift: 0, maxPitch: 12, zBand: [-0.3, 0.3], floor: true }
+        pleco:       { speed: 18,  freq: 1.0, pauseMin: 15, pauseMax: 45, stopChance: 0.6, turnT: 0.9, drift: 0, maxPitch: 12, zBand: [-0.3, 0.3], floor: true, blend: true }
     }
     for each name in sp
         c = sp[name]
@@ -68,7 +68,9 @@ end function
 ' ---------------------------------------------------------------- sheets
 
 ' One species' sheet as regions: cells[row * frames + f], row r showing yaw
-' yaw0 + r * yawStep over -90..90 (the engine mirrors it for the other half).
+' yawList[r], ascending over -90..90 (the engine mirrors it for the other
+' half); the views can crowd toward head-on and tail-on, where the outline
+' changes fastest. rpAt[d] is the fractional row for yaw d - 90 degrees.
 ' Each row's cells are cropped to that row's extent (rows[r] = [w, h]) about the
 ' cell centre, which stays the fish's pivot, and are shelf-packed onto one or
 ' more pages (sheet_<name>.png, sheet_<name>_1.png, ...) at cells[i] = [page,
@@ -76,7 +78,17 @@ end function
 ' bilinearly. Returns invalid if a page can't be loaded (texture memory short):
 ' that species is then left out rather than crashing the screensaver.
 function aqSheet(sh as object, uri as string, preMirror as boolean) as object
-    r = { cw: sh.cw, ch: sh.ch, frames: sh.frames, yaws: sh.yaws, yawStep: sh.yawStep, yaw0: sh.yaw0, widths: sh.widths, scale: sh.scale, rows: sh.rows, cells: [], mcells: invalid }
+    r = { cw: sh.cw, ch: sh.ch, frames: sh.frames, yaws: sh.yaws, widths: sh.widths, scale: sh.scale, rows: sh.rows, cells: [], mcells: invalid }
+    r.rpAt = []
+    ys = sh.yawList
+    k = 0
+    for d = 0 to 180
+        deg = d - 90
+        while k < sh.yaws - 2 and deg > ys[k + 1]
+            k = k + 1
+        end while
+        r.rpAt.Push(k + (deg - ys[k]) / (ys[k + 1] - ys[k] + 0.0))
+    end for
     base = Left(uri, Len(uri) - 4)
     bmps = []
     for k = 0 to sh.pages - 1
@@ -172,11 +184,14 @@ function aqAddFish(aq as object, g as object, name as string, yTop as float, yBo
     f.yaw = aqRand(0, 0.3)
     if Rnd(0) < 0.5 then f.yaw = f.yaw + 3.1415927
     aqFace(f)
-    ' Slow beaters (fewer than 15 swim frames a second at their base rate:
-    ' pleco, betta, angelfish, discus) blend each swim frame into the next
-    ' (aqDrawFish); at 8 frames a cycle their picture otherwise changes only
-    ' every 70-125 ms, every 300 ms at rest, which reads as chunky.
-    f.blend = f.sh.frames * sp.freq < 15
+    ' Slow beaters (blend: pleco, betta, discus) blend each swim frame into
+    ' the next (aqDrawFish) while their live frame rate (frames x beat) is
+    ' under 15 a second; otherwise their picture changes only every 70-300
+    ' ms, which reads as chunky (the discus, at 16 frames, only when it
+    ' hovers). Not the angelfish: its trailing filaments and see-through fins
+    ' move far between frames, so the pair shows a double that snaps back to
+    ' one at each frame change, a flicker worse than the stepping.
+    f.blend = sp.blend <> invalid
     ' A fish of a species without a whole mirrored sheet gets its own mirror
     ' bitmaps now, at load, while texture memory is easy to account for: one
     ' cell slot, or two for a blending fish (this frame and the next), each a
@@ -385,7 +400,12 @@ sub aqView(f as object)
         deg = -180 - deg
         flip = true
     end if
-    rp = (deg - sh.yaw0) / sh.yawStep
+    d = deg + 90
+    if d < 0 then d = 0
+    if d > 180 then d = 180
+    i = Int(d)
+    if i > 179 then i = 179
+    rp = sh.rpAt[i] + (sh.rpAt[i + 1] - sh.rpAt[i]) * (d - i)
     if rp < 0 then rp = 0
     if rp > sh.last then rp = sh.last
     lo = Int(rp)
@@ -404,6 +424,14 @@ sub aqView(f as object)
     ro = w / ws[other]
     if ro < 1 then ro = 1 / ro
     if ro * 1.04 < rc then row = other
+    ' two views about as wide (the open pectorals set the width head-on and
+    ' at the next view) never trip the width test, so the nearer one by
+    ' angle wins, with a little hysteresis; else the end view is never drawn
+    ' and the switch to the mirror at 90 degrees jumps a whole view
+    if Abs(ws[lo + 1] - wl) < 0.06 * w
+        if row = lo and rp - lo > 0.54 then row = lo + 1
+        if row = lo + 1 and rp - lo < 0.46 then row = lo
+    end if
     f.stretch = w / ws[row]
     f.row = row
     f.flip = flip
@@ -678,7 +706,7 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float)
             ' fraction of the way to it in quarters; -1 = none
             idxB = -1
             u = 0
-            if f.blend
+            if f.blend and sh.frames * f.beat < 15
                 u = Int((p - fr) * 4) / 4
                 if u > 0 then idxB = row * sh.frames + (fr + 1) mod sh.frames
             end if
@@ -720,13 +748,19 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float)
             ' (and the far layer by the haze in front of it)
             a = ak
             if f.z < 0 then a = a * (1 + 0.3 * f.z)
-            if a < 0.988
-                screen.DrawTransformedObject(x, y, theta, sx, s, cell, &hFFFFFF00 + Int(Int(a * 40 + 0.5) * 6.375))
+            ' a faded fish blending in its next frame: the frame under it is
+            ' faded to a(1-u)/(1-au), so the two together cover exactly a (at
+            ' a = 1 that stays opaque); drawn at a, the pair covered more than a
+            ' until the next frame took over, a flicker at the swim-frame rate
+            ab = a
+            if cellB <> invalid then ab = a * (1 - u) / (1 - a * u)
+            if ab < 0.988
+                screen.DrawTransformedObject(x, y, theta, sx, s, cell, &hFFFFFF00 + Int(Int(ab * 40 + 0.5) * 6.375))
             else
                 screen.DrawTransformedObject(x, y, theta, sx, s, cell)
             end if
-            ' the next swim frame fading in over this one (the one under it stays
-            ' opaque, so the fish never turns see-through)
+            ' the next swim frame fading in over this one (for an opaque fish the
+            ' one under it stays opaque, so the fish never turns see-through)
             if cellB <> invalid then screen.DrawTransformedObject(x, y, theta, sx, s, cellB, &hFFFFFF00 + Int(Int(a * u * 40 + 0.5) * 6.375))
         end if
     end for

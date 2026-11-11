@@ -12,14 +12,26 @@ REPO := ..
 images:
 	python3 tools/build_images.py
 
-# 3D sprite sheets: name, side-view length px, thickness, tail amplitude, and swim-cycle
-# frames per yaw view (13 views, -90..90 degrees; the engine mirrors the other half).
-SHEETS := discus:200:0.075:0.06:8 neon_tetra:80:0.09:0.11:8 guppy:100:0.08:0.14:8 \
+# 3D sprite sheets: name, side-view length px, thickness, body-wave amplitude, swim-cycle
+# frames per yaw view (the 13 views of VIEWS, -90..90 degrees; the engine mirrors the
+# other half), and
+# optionally the fin motion (index.html query, comma-separated; species with a body outline in
+# fins.json) and the cell scale (pack.py; default 1.15). Angelfish and discus swim
+# with their fins, not their bodies, as in real footage: a nearly rigid body,
+# rippling dorsal/anal fins, a sweeping tail and sculling pectorals; 16 frames so
+# two pectoral strokes a cycle don't step, at scale 1.0 to pay for the memory.
+# Views crowd toward head-on and tail-on (equal steps in the side-on width there),
+# since a turn through either changes the outline fastest; near profile the engine's
+# horizontal stretch is all but exact, so they can be sparse
+VIEWS := -90,-79,-68,-56,-42,-24,0,24,42,56,68,79,90
+ANGEL_MOTION := waves=0.5,wag=1.5,finAmp=0.03,finWaves=2.5,caudAmp=0.04,pectAmp=22,pectOpen=25,pectN=2
+DISCUS_MOTION := waves=0.5,wag=1,finAmp=0.02,finWaves=2,caudAmp=0.05,pectAmp=20,pectOpen=25,pectN=2
+SHEETS := discus:200:0.11:0.008:16:$(DISCUS_MOTION):1.0 neon_tetra:80:0.09:0.11:8 guppy:100:0.08:0.14:8 \
 	corydoras:110:0.14:0.10:8 betta:170:0.09:0.05:8 clown_loach:190:0.11:0.11:8 \
-	angelfish:190:0.05:0.05:8 pleco:220:0.12:0.08:8
+	angelfish:190:0.07:0.015:16:$(ANGEL_MOTION):1.0 pleco:220:0.12:0.08:8
 
 sheets:
-	@for s in $(SHEETS); do set -- $$(echo $$s | tr : ' '); tools/fish3d/build.sh $$1 $$2 $$3 $$4 $$5 || exit 1; done
+	@for s in $(SHEETS); do set -- $$(echo $$s | tr : ' '); VIEWS=$(VIEWS) tools/fish3d/build.sh $$1 $$2 $$3 $$4 $$5 "$$6" $$7 || exit 1; done
 	python3 tools/build_images.py
 
 # Not a perfect Roku, but close. The preview package is just the screensaver,

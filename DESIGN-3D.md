@@ -4,7 +4,8 @@ Status: **implemented** (engine in `source/aq_*.brs`, pipeline in
 `aquarium/tools/fish3d/`); CLAUDE.md "Aquarium screensaver" is the current
 summary. Deviations from this design, all found on the device or the emulator:
 
-- Views: 13 views over −90..90° every 15° (not 12 over 360° every 30°), with
+- Views: 13 views over −90..90° (not 12 over 360° every 30°), crowded toward
+  head-on and tail-on (`VIEWS` in the Makefile), with
   the other half drawn mirrored, 8 swim frames, and a horizontal stretch to the
   true angle between views instead of a crossfade (the crossfade read as a
   ghosted, see-through fish). Sheets are cropped per view row and shelf-packed.
@@ -17,8 +18,11 @@ summary. Deviations from this design, all found on the device or the emulator:
   background tiles (the rays no longer breathe), the vignette is drawn as edge
   bands, the background is opaque with no Clear, bubbles are 18 not 28.
 - Pacing: a steady-30 fps fallback with a retry of 60; integer-ms time.
-- Slow species (pleco, betta, angelfish, discus) blend each swim frame into
-  the next in quarter steps; 8 frames a cycle stepped visibly at their beat.
+- Slow species (pleco, betta, discus; not the angelfish, whose fins flicker)
+  blend each swim frame into the next in quarter steps while under 15 frames/s.
+- Angelfish and discus swim as in real footage: rigid body, rippling
+  dorsal/anal fins, sweeping tail, sculling pectorals (fins.json + prep.py +
+  index.html), raised eye domes, 16 frames a cycle at cell scale 1.0.
 - Fish more than 400 px outside their layer's view update at quarter rate.
 - The SceneGraph `Aquarium`/`Fish` components and the legacy-sheet adapter are
   gone (section 4.9 no longer applies).

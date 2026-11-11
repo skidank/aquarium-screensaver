@@ -16,5 +16,8 @@ aquarium/build/
 aquarium/tools/fish3d/node_modules/
 aquarium/tools/fish3d/tex.png
 aquarium/tools/fish3d/thick.png
+aquarium/tools/fish3d/fins.png
+aquarium/tools/fish3d/pect.png
+aquarium/tools/fish3d/pect.json
 aquarium/assets/raw/panorama_step*.png
 __pycache__/

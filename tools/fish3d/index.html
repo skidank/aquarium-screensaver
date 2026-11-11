@@ -9,14 +9,28 @@ const HALF_T = parseFloat(params.get("t") || "0.075");   // max half-thickness (
 const AMP = parseFloat(params.get("amp") || "0.06");     // tail sweep
 const WAVES = parseFloat(params.get("waves") || "0.8");  // body wavelengths head->tail
 const WAG = parseFloat(params.get("wag") || "5");        // head yaw wag per beat (degrees)
+// fins moving apart from the body (species with fins.png from prep.py): the dorsal and
+// anal fins ripple, a wave running head to tail; the tail fin sweeps a beat behind the
+// body; the pectoral fins scull, PECT_N strokes a cycle (even, so the mirrored views,
+// half a cycle on, match)
+const FIN_AMP = parseFloat(params.get("finAmp") || "0");     // dorsal/anal ripple, at the fin edge
+const FIN_WAVES = parseFloat(params.get("finWaves") || "1.2");
+const CAUD_AMP = parseFloat(params.get("caudAmp") || "0");   // extra tail-fin sweep, at its edge
+const PECT_AMP = parseFloat(params.get("pectAmp") || "0");   // pectoral stroke (degrees)
+const PECT_OPEN = parseFloat(params.get("pectOpen") || "0"); // pectoral held out from the body (degrees)
+const PECT_N = parseInt(params.get("pectN") || "2");
 
-const load = (src) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = src; });
-const [texImg, thkImg] = await Promise.all([load("tex.png"), load("thick.png")]);
+const load = (src) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
+const [texImg, thkImg, finImg, pectImg] = await Promise.all([load("tex.png"), load("thick.png"), load("fins.png"), load("pect.png")]);
+const pect = pectImg ? await (await fetch("pect.json")).json() : null;
 const W = texImg.width, H = texImg.height, aspect = H / W;
 const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
 const cx = cv.getContext("2d"); cx.drawImage(thkImg, 0, 0);
 const thick = cx.getImageData(0, 0, W, H).data;
 const thickAt = (u, v) => thick[(Math.min(H - 1, Math.floor(v * H)) * W + Math.min(W - 1, Math.floor(u * W))) * 4] / 255;
+let fins = null;
+if (finImg) { cx.clearRect(0, 0, W, H); cx.drawImage(finImg, 0, 0); fins = cx.getImageData(0, 0, W, H).data; }
+const finAt = (u, v, c) => fins ? fins[(Math.min(H - 1, Math.floor(v * H)) * W + Math.min(W - 1, Math.floor(u * W))) * 4 + c] / 255 : 0;
 
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById("c"), alpha: true, antialias: true, preserveDrawingBuffer: true });
 renderer.setClearColor(0x000000, 0);
@@ -41,15 +55,61 @@ function makeSide(sign) {
   const base = g.attributes.position.array.slice();
   const uv = g.attributes.uv.array;
   const t = new Float32Array(base.length / 3);
-  for (let i = 0; i < t.length; i++) t[i] = Math.pow(thickAt(uv[2 * i], 1 - uv[2 * i + 1]), 0.6) * HALF_T;
+  const caud = new Float32Array(t.length), out = new Float32Array(t.length);
+  for (let i = 0; i < t.length; i++) {
+    const u = uv[2 * i], v = 1 - uv[2 * i + 1];
+    t[i] = Math.pow(thickAt(u, v), 0.6) * HALF_T;
+    caud[i] = finAt(u, v, 0); out[i] = finAt(u, v, 1);
+  }
   // blended (not alpha-tested) so see-through fins stay see-through
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.02, roughness: 0.55, metalness: 0.0 }));
-  return { m, g, base, t, sign };
+  return { m, g, base, t, sign, caud, out };
 }
 const fish = new THREE.Group();
 const sides = [makeSide(1), makeSide(-1)];
 sides.forEach((s) => fish.add(s.m));
 scene.add(fish);
+
+// the pectoral fins: the cut-out from prep.py on a hinge at its base, one on each side
+// just off the body, swinging out and back (and feathering) as it sculls
+const pects = [];
+if (pect) {
+  const ptex = new THREE.Texture(pectImg); ptex.colorSpace = THREE.SRGBColorSpace; ptex.needsUpdate = true;
+  const len = pect.len, wid = pect.width;
+  const bx = pect.base[0] - 0.5, by = (0.5 - pect.base[1]) * aspect;
+  const bt = Math.pow(thickAt(pect.base[0], pect.base[1]), 0.6) * HALF_T;
+  for (const sign of [1, -1]) {
+    const g = new THREE.PlaneGeometry(len, wid, 16, 4);
+    g.translate(len / 2, 0, 0);                      // the base at the hinge
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: ptex, transparent: true, side: THREE.DoubleSide,
+      roughness: 0.6, metalness: 0, depthWrite: false }));
+    const hinge = new THREE.Group(), lay = new THREE.Group();
+    hinge.position.set(bx, by, sign * (bt + 0.004));
+    lay.rotation.z = -pect.angle * Math.PI / 180;     // lie along the fin's direction on the body
+    hinge.add(lay); lay.add(m); fish.add(hinge);
+    pects.push({ sign, lay, m });
+  }
+  // the eyes: a dome on each side of the head, textured from the photo, standing out
+  // from the body so a fish seen from the front shows both
+  if (pect.eye && pect.eye[2] > 0) {
+    const [eu, ev, er] = pect.eye;
+    const et = Math.pow(thickAt(eu, ev), 0.6) * HALF_T;
+    for (const sign of [1, -1]) {
+      const g = new THREE.CircleGeometry(er, 32, 0, Math.PI * 2);
+      const p = g.attributes.position.array, uv = g.attributes.uv.array;
+      for (let i = 0; i < p.length / 3; i++) {
+        const x = p[3 * i], y = p[3 * i + 1], d = Math.min(1, Math.hypot(x, y) / er);
+        p[3 * i + 2] = sign * 0.55 * er * Math.sqrt(1 - d * d);
+        uv[2 * i] = eu + x; uv[2 * i + 1] = 1 - ev + y / aspect;
+      }
+      if (sign < 0) { const idx = g.index.array; for (let i = 0; i < idx.length; i += 3) { const t = idx[i]; idx[i] = idx[i + 1]; idx[i + 1] = t; } }
+      g.computeVertexNormals();
+      const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, roughness: 0.25, metalness: 0 }));
+      m.position.set(eu - 0.5, (0.5 - ev) * aspect, sign * et);
+      fish.add(m);
+    }
+  }
+}
 
 // bend: radians the head leads (and the tail trails) the body's mean heading,
 // bending it into a C as a real fish does when it turns
@@ -60,13 +120,25 @@ function pose(phase, bend) {
       const x = s.base[3 * i];
       const sTail = 0.5 - x;                      // 0 at the head (+x), 1 at the tail
       const wave = AMP * sTail * sTail * Math.sin(2 * Math.PI * (phase - WAVES * sTail));
-      const z = s.sign * s.t[i] + wave;
+      let z = s.sign * s.t[i] + wave;
+      if (s.out[i] > 0) {
+        const ripple = FIN_AMP * Math.sin(2 * Math.PI * (phase - FIN_WAVES * sTail));
+        const sweep = CAUD_AMP * Math.sin(2 * Math.PI * (phase - WAVES - 0.2));
+        z += s.out[i] * (ripple * (1 - s.caud[i]) + sweep * s.caud[i]);
+      }
       const a = -bend * 2 * x;                    // same sense as the turn (rotation.y = -yaw)
       p[3 * i] = x * Math.cos(a) + z * Math.sin(a);
       p[3 * i + 2] = -x * Math.sin(a) + z * Math.cos(a);
     }
     s.g.attributes.position.needsUpdate = true;
     s.g.computeVertexNormals();
+  }
+  // both pectorals stroke together (so a mirrored view is a true mirror): out from
+  // the body on the power stroke, feathered (twisted edge-on) on the way back
+  const st = 2 * Math.PI * PECT_N * phase;
+  for (const p of pects) {
+    p.m.rotation.y = -p.sign * (PECT_OPEN + PECT_AMP * Math.sin(st)) * Math.PI / 180;
+    p.m.rotation.x = p.sign * 0.6 * PECT_AMP * Math.cos(st) * Math.PI / 180;
   }
 }
 // yawDeg 0 = right profile, 90 = head-on toward camera, 180 = left profile

@@ -18,22 +18,24 @@ A sheet over MAX_MB decoded is split into pages: <png> holds the first,
 The frame count must be even: the engine shows a mirrored view half a swim
 cycle on (frame f + F/2), which is only a frame boundary for even F.
 Writes the sheet to <png> and its layout to <out>.json.
-usage: pack.py <framesDir> <out> <length> <png>"""
+usage: pack.py <framesDir> <out> <length> <png> [scale]"""
 import glob, json, os, sys
 from PIL import Image
 
-SCALE = 1.15     # rendered larger than nominal, so a near fish is barely upscaled
+SCALE = 1.15     # default: rendered larger than nominal, so a near fish is barely upscaled
 GUTTER = 2       # keeps bilinear sampling from bleeding a neighbour's edge texels
 MAX_MB = 16      # decoded RGBA budget per sheet page
 PAGE_W = 2048    # page width (well inside the device's texture size limit)
 
 frames, out, length, png = sys.argv[1], sys.argv[2], int(sys.argv[3]), sys.argv[4]
+if len(sys.argv) > 5:
+    SCALE = float(sys.argv[5])   # smaller buys texture memory for more frames
 plan = json.load(open(f"{frames}/plan.json"))
 F, Y = plan["frames"], plan["yaws"]
 if F < 2 or F % 2:
     sys.exit(f"{frames}: {F} frames per view; must be even (mirrored views are half a cycle on)")
-YAW0 = plan.get("yaw0", 0)
-R0 = round((0 - YAW0) / plan["yawStep"])   # the right-profile row
+LIST = plan.get("yawList") or [plan.get("yaw0", 0) + r * plan["yawStep"] for r in range(Y)]
+R0 = LIST.index(0)   # the right-profile row
 files = sorted(glob.glob(f"{frames}/s*.png"))
 if len(files) != F * Y:
     sys.exit(f"{frames}: {len(files)} frames, plan wants {F * Y}")
@@ -111,8 +113,7 @@ for k, items in enumerate(pages):
     pmb = pw * ph * 4 / 1e6
     total += pmb
     print(name, sheet.size, f"{pmb:.1f} MB decoded")
-json.dump({"cw": cw, "ch": ch, "yaws": Y, "frames": F, "yawStep": plan["yawStep"],
-           "yaw0": YAW0, "mirror": plan.get("mirror", False), "pages": len(pages),
+json.dump({"cw": cw, "ch": ch, "yaws": Y, "frames": F, "yawList": LIST, "mirror": plan.get("mirror", False), "pages": len(pages),
            "rows": [[w, h] for mx, my, w, h in rows], "cells": place,
            "widths": widths, "scale": SCALE}, open(out + ".json", "w"))
 print(png, f"{len(pages)} page(s), {total:.1f} MB decoded")
