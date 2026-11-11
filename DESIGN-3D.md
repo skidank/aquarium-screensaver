@@ -17,6 +17,9 @@ summary. Deviations from this design, all found on the device or the emulator:
   background tiles (the rays no longer breathe), the vignette is drawn as edge
   bands, the background is opaque with no Clear, bubbles are 18 not 28.
 - Pacing: a steady-30 fps fallback with a retry of 60; integer-ms time.
+- Slow species (pleco, betta, angelfish, discus) blend each swim frame into
+  the next in quarter steps; 8 frames a cycle stepped visibly at their beat.
+- Fish more than 400 px outside their layer's view update at quarter rate.
 - The SceneGraph `Aquarium`/`Fish` components and the legacy-sheet adapter are
   gone (section 4.9 no longer applies).
 
