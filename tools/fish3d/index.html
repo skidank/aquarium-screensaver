@@ -25,11 +25,21 @@ const PECT_N = parseInt(params.get("pectN") || "2");
 // at three times the beat (odd, so the mirrored views still match)
 const FIN_OUT = parseFloat(params.get("finOut") || "0");
 const CAUD_OUT = parseFloat(params.get("caudOut") || "0");
+// caudAng: the tail fin swings on its base (degrees each way) instead of sliding
+// sideways: a swinging fin also shortens, which is all that shows of a tail beat
+// from the side (a sideways slide alone is invisible there under the orthographic
+// camera, and a cruising fish read as gliding)
+const CAUD_ANG = parseFloat(params.get("caudAng") || "0") * Math.PI / 180;
+// flare: fins spreading and folding within their own plane, ripples running out to
+// the edge (plane units at the fin edge) -- what of a fin's beat shows from the side.
+// At twice the beat: in-plane motion must repeat half a beat on (the mirrored views)
+const FLARE = parseFloat(params.get("flare") || "0");
 const FRILL = parseFloat(params.get("frill") || "0");
 
 const load = (src) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.onerror = () => r(null); i.src = src; });
 const [texImg, thkImg, finImg, pectImg] = await Promise.all([load("tex.png"), load("thick.png"), load("fins.png"), load("pect.png")]);
 const pect = await fetch("pect.json").then((r) => (r.ok ? r.json() : null), () => null);
+const OUT_LEN = pect && pect.outLen ? pect.outLen : 0.2;   // fins.png G = 1, in plane units
 const W = texImg.width, H = texImg.height, aspect = H / W;
 const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
 const cx = cv.getContext("2d"); cx.drawImage(thkImg, 0, 0);
@@ -43,8 +53,12 @@ const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById("c"),
 renderer.setClearColor(0x000000, 0);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(18, 720 / 640, 0.1, 20);
-camera.position.set(0, 0, 4.2);
+// orthographic, framed like the old 18-degree lens at 4.2: a perspective view scales
+// a turned fish's near and far ends differently, which the engine's 2D stretch
+// between views can't reproduce, so the outlines of neighbouring views didn't line up
+const VH = 0.665;   // 4.2 * tan(9 deg)
+const camera = new THREE.OrthographicCamera(-VH * 720 / 640, VH * 720 / 640, VH, -VH, 0.1, 40);
+camera.position.set(0, 0, 10);
 // the sun shades the 3/4 and head-on views so a yaw change reads as rotation; both are
 // set so the fish read as lit from the front against the bright tropical-water scenery
 scene.add(new THREE.HemisphereLight(0xd8f0ff, 0x203038, 1.3));
@@ -63,14 +77,22 @@ function makeSide(sign) {
   const uv = g.attributes.uv.array;
   const t = new Float32Array(base.length / 3);
   const caud = new Float32Array(t.length), out = new Float32Array(t.length);
+  // in = the in-plane direction back toward the body (down the slope of fins.png's
+  // distance-out channel), along which a fin bent sideways draws in
+  const inx = new Float32Array(t.length), iny = new Float32Array(t.length);
+  const du = 2 / W, dv = 2 / H;
   for (let i = 0; i < t.length; i++) {
     const u = uv[2 * i], v = 1 - uv[2 * i + 1];
     t[i] = Math.pow(thickAt(u, v), T_POW) * HALF_T;
     caud[i] = finAt(u, v, 0); out[i] = finAt(u, v, 1);
+    const gx = (finAt(u + du, v, 1) - finAt(u - du, v, 1)) / (2 * du);
+    const gy = -(finAt(u, v + dv, 1) - finAt(u, v - dv, 1)) / (2 * dv) / aspect;
+    const gl = Math.hypot(gx, gy);
+    if (gl > 0) { inx[i] = -gx / gl; iny[i] = -gy / gl; }
   }
   // blended (not alpha-tested) so see-through fins stay see-through
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.02, roughness: 0.55, metalness: 0.0 }));
-  return { m, g, base, t, sign, caud, out };
+  return { m, g, base, t, sign, caud, out, inx, iny };
 }
 const fish = new THREE.Group();
 const sides = [makeSide(1), makeSide(-1)];
@@ -129,16 +151,34 @@ function pose(phase, bend) {
       const sTail = 0.5 - x;                      // 0 at the head (+x), 1 at the tail
       const wave = AMP * sTail * sTail * Math.sin(2 * Math.PI * (phase - WAVES * sTail));
       let z = s.sign * s.t[i] + wave;
+      let xs = 0, ys = 0;
       if (s.out[i] > 0) {
         const o = s.out[i];
         const ripple = FIN_AMP * Math.sin(2 * Math.PI * (phase - FIN_WAVES * sTail - FIN_OUT * o));
         const sweep = CAUD_AMP * Math.sin(2 * Math.PI * (phase - WAVES - 0.2 - CAUD_OUT * o));
         const frill = FRILL * o * o * Math.sin(2 * Math.PI * (3 * phase - 4 * sTail - 2 * o));
-        z += o * (ripple * (1 - s.caud[i]) + sweep * s.caud[i]) + frill;
+        let zf = o * (ripple * (1 - s.caud[i]) + sweep * s.caud[i]) + frill;
+        const d = o * OUT_LEN;                    // how far out from the body
+        if (CAUD_ANG > 0 && s.caud[i] > 0) {
+          // the tail swings on its base, turned by the angle
+          const ang = CAUD_ANG * s.caud[i] * Math.sin(2 * Math.PI * (phase - WAVES - 0.2 - CAUD_OUT * o));
+          zf += d * Math.sin(ang);
+        }
+        z += zf;
+        // A fin bent sideways keeps its length, so it draws in toward the body: that
+        // (and its shading) is all of a fin beat that shows from the side, since the
+        // orthographic camera doesn't see a sideways slide at all
+        const pull = d - Math.sqrt(Math.max(d * d - zf * zf, 0));
+        const spread = FLARE * o * Math.sin(2 * Math.PI * (2 * phase - 1.2 * o));
+        const sway = 0.7 * FLARE * o * Math.sin(2 * Math.PI * (2 * phase - 1.6 * o + 0.25));
+        xs = (pull - spread) * s.inx[i] - sway * s.iny[i];
+        ys = (pull - spread) * s.iny[i] + sway * s.inx[i];
       }
       const a = -bend * 2 * x;                    // same sense as the turn (rotation.y = -yaw)
-      p[3 * i] = x * Math.cos(a) + z * Math.sin(a);
-      p[3 * i + 2] = -x * Math.sin(a) + z * Math.cos(a);
+      const xx = x + xs;
+      p[3 * i + 1] = s.base[3 * i + 1] + ys;
+      p[3 * i] = xx * Math.cos(a) + z * Math.sin(a);
+      p[3 * i + 2] = -xx * Math.sin(a) + z * Math.cos(a);
     }
     s.g.attributes.position.needsUpdate = true;
     s.g.computeVertexNormals();

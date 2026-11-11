@@ -4,37 +4,46 @@
 #   make images     rebuild images/aquarium/ from assets/raw and assets/sheets
 #   make sheets     re-render the 3D fish sprite sheets (needs Chrome), then images
 #   make preview    run the screensaver alone in the brs-engine browser emulator
+#   make icon       the screensaver's channel art (images/aquarium/icon_focus_*.png)
+#   make package    build/aquarium-screensaver.zip: the screensaver alone, to sideload
 
 REPO := ..
 
-.PHONY: images sheets preview
+.PHONY: images sheets preview icon package
 
 images:
 	python3 tools/build_images.py
 
 # 3D sprite sheets: name, side-view length px, thickness, body-wave amplitude, swim-cycle
-# frames per yaw view (the 13 views of VIEWS, -90..90 degrees; the engine mirrors the
+# frames per yaw view (the views of VIEWS, -90..90 degrees; the engine mirrors the
 # other half), and
 # optionally the fin motion (index.html query, comma-separated; species with a body outline in
 # fins.json) and the cell scale (pack.py; default 1.15). Angelfish and discus swim
-# with their fins, not their bodies, as in real footage: a nearly rigid body,
-# rippling dorsal/anal fins, a sweeping tail and sculling pectorals; 16 frames so
+# with their fins as in real footage (rippling dorsal/anal fins, sculling pectorals)
+# on a body that flexes only just ahead of the tail, which swings on its base
+# (caudAng: a swinging tail shortens, which is what shows from the side; a sideways
+# slide doesn't, and a cruising fish read as a gliding cutout on the TV); 16 frames so
 # two pectoral strokes a cycle don't step, at scale 1.0 to pay for the memory.
-# Views crowd toward head-on and tail-on (equal steps in the side-on width there),
-# since a turn through either changes the outline fastest; near profile the engine's
-# horizontal stretch is all but exact, so they can be sparse
-VIEWS := -90,-79,-68,-56,-42,-24,0,24,42,56,68,79,90
-ANGEL_MOTION := waves=0.5,wag=1.5,finAmp=0.03,finWaves=2.5,caudAmp=0.04,pectAmp=22,pectOpen=25,pectN=2
+# Views crowd toward head-on and tail-on (cos-spaced: equal steps in the side-on
+# width), since a turn through either changes the outline fastest (at 79->90 the
+# flank and eye vanish: measured as the worst switch); near profile the engine's
+# horizontal stretch is all but exact, so they can be sparse. 15 rows cost about
+# what 13 did (the added rows are the narrow ones).
+# Fin motion that shows from the side (the orthographic camera hides a sideways
+# slide): fins bent sideways draw in toward the body (index.html), and flare
+# spreads/folds them in their own plane at twice the beat.
+VIEWS := -90,-85,-80,-72.5,-62.5,-50,-32.5,0,32.5,50,62.5,72.5,80,85,90
+ANGEL_MOTION := waves=0.7,wag=1.5,finAmp=0.03,finWaves=2.5,caudAmp=0.03,caudAng=26,caudOut=0.3,flare=0.012,pectAmp=22,pectOpen=25,pectN=2
 # Betta: long fins that flow like cloth (the wave runs out along the rays and the
 # edges flutter) on a steady body with a flatter cross-section; 12 frames.
-BETTA_MOTION := tpow=0.5,waves=0.6,wag=2,finAmp=0.06,finWaves=1.0,finOut=0.6,caudAmp=0.08,caudOut=0.8,frill=0.015,pectAmp=25,pectOpen=25,pectN=2
+BETTA_MOTION := tpow=0.5,waves=0.6,wag=2,finAmp=0.06,finWaves=1.0,finOut=0.6,caudAmp=0.08,caudOut=0.8,frill=0.015,flare=0.03,pectAmp=25,pectOpen=25,pectN=2
 # Guppy (fancy male): hovers on a fairly steady body; the big fan tail sways and
 # ripples, the dorsal waves like a flag, the pectorals beat.
-GUPPY_MOTION := tpow=0.5,waves=0.8,wag=3,finAmp=0.04,finWaves=1.0,finOut=0.5,caudAmp=0.10,caudOut=0.5,frill=0.012,pectAmp=30,pectOpen=25,pectN=2
-DISCUS_MOTION := waves=0.5,wag=1,finAmp=0.02,finWaves=2,caudAmp=0.05,pectAmp=20,pectOpen=25,pectN=2
-SHEETS := discus:200:0.11:0.008:16:$(DISCUS_MOTION):1.0 neon_tetra:80:0.09:0.11:8 guppy:100:0.05:0.055:8:$(GUPPY_MOTION) \
+GUPPY_MOTION := tpow=0.5,waves=0.8,wag=3,finAmp=0.04,finWaves=1.0,finOut=0.5,caudAmp=0.10,caudOut=0.5,frill=0.012,flare=0.02,pectAmp=30,pectOpen=25,pectN=2
+DISCUS_MOTION := waves=0.6,wag=1,finAmp=0.02,finWaves=2,caudAmp=0.03,caudAng=35,caudOut=0.25,flare=0.01,pectAmp=20,pectOpen=25,pectN=2
+SHEETS := discus:200:0.07:0.02:16:$(DISCUS_MOTION):1.0 neon_tetra:80:0.09:0.11:8 guppy:100:0.05:0.055:8:$(GUPPY_MOTION) \
 	corydoras:110:0.12:0.10:8 betta:170:0.05:0.02:12:$(BETTA_MOTION):1.0 clown_loach:190:0.09:0.11:8 \
-	angelfish:190:0.07:0.015:16:$(ANGEL_MOTION):1.0 pleco:220:0.12:0.08:8
+	angelfish:190:0.045:0.035:16:$(ANGEL_MOTION):1.0 pleco:220:0.12:0.08:8
 
 sheets:
 	@for s in $(SHEETS); do set -- $$(echo $$s | tr : ' '); VIEWS=$(VIEWS) tools/fish3d/build.sh $$1 $$2 $$3 $$4 $$5 "$$6" $$7 || exit 1; done
@@ -64,3 +73,17 @@ preview: $(EMU)/brs.api.js
 	rm -f $(EMU)/aquarium.zip && cd $(PREVIEW) && zip -qr ../../$(EMU)/aquarium.zip . -x '*.DS_Store'
 	cp tools/emulator/index.html $(EMU)/
 	cd $(EMU) && python3 ../../tools/emulator/serve.py
+
+icon:
+	python3 tools/make_icon.py
+
+# The screensaver on its own (Roku OS 16 lists a sideloaded screensaver only from a
+# screensaver-only package): its manifest, the screensaver source, its textures.
+PACKAGE := build/package
+package:
+	@rm -rf $(PACKAGE) && mkdir -p $(PACKAGE)/source $(PACKAGE)/images
+	cp manifest.screensaver $(PACKAGE)/manifest
+	cp $(REPO)/source/screensaver.brs $(REPO)/source/aq_*.brs $(PACKAGE)/source/
+	cp -R $(REPO)/images/aquarium $(PACKAGE)/images/
+	rm -f build/aquarium-screensaver.zip && cd $(PACKAGE) && zip -qr ../aquarium-screensaver.zip . -x '*.DS_Store'
+	@ls -l build/aquarium-screensaver.zip

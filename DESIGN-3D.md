@@ -30,6 +30,52 @@ summary. Deviations from this design, all found on the device or the emulator:
 - The SceneGraph `Aquarium`/`Fish` components and the legacy-sheet adapter are
   gone (section 4.9 no longer applies).
 
+## Behaviour rules (from real footage)
+
+How the fish must look and move, taken from the reference clips the user
+recorded (2026-11-11: angelfish, discus, betta, guppy) and the Roku aquarium
+video. The bar is **photorealistic** within the Roku's limits. Check changes
+against these; a direction that conflicts with one is flagged to the user, who
+may override it (then update the rule here).
+
+All fish
+- Seen from every angle; swim through a large depth range; pitch nose-up or
+  nose-down in the direction they swim.
+- Every motion is smooth: no pops in turns, views or animation.
+- Cruising fish turn in wide arcs; hovering fish pivot gently, nearly in place.
+- Near the ends of their zone they start turning early and turn away from the
+  edge, through whichever side (in depth) has room.
+- Fins are thin membranes, see-through where real ones are; no seam where body
+  and fins (or the model's two sides) meet; eyes stand out so a fish facing the
+  camera shows both.
+
+Angelfish
+- Body nearly rigid; when cruising it flexes just ahead of the tail and the tail
+  sweeps visibly (a fully rigid fish reads as a gliding cutout).
+- Hovering, the pectorals are the main motion: out like wings head-on, beating
+  continuously (about two strokes per tail beat).
+- Dorsal and anal fins ripple, short waves running back to the tail; the long
+  trailing filaments swing loosely.
+- Hovers and pivots nearly in place; in a turn the body curves and the dorsal
+  trails. Head-on: a thin blade, an eye each side.
+
+Discus
+- Even more rigid than the angelfish; hovers and glides slowly, adjusting its
+  heading in small steps; a visible tail beat when cruising.
+- Clear pectorals fan constantly, the translucent tail flutters, fin rims ripple.
+- Head-on: a thin oval, an eye each side.
+
+Betta
+- Body barely moves; the huge fins do the work and move slowly.
+- Fins billow like fabric: waves run outward along the rays to frilly,
+  fluttering edges; the fins trail the body and flow together.
+
+Guppy
+- Often hovers nose-up on a fairly steady body that bends mostly just before
+  the tail.
+- The fan tail sways about three times a second and ripples along its edge; the
+  dorsal waves like a flag; the pectorals beat fast.
+
 The original design follows. Two workstreams built it in parallel:
 **A** = sprite render/pack pipeline (`aquarium/tools/fish3d/`, `build_images.py`),
 **B** = the BrightScript motion/draw engine (`source/`). Section 2 is the contract

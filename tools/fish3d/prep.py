@@ -93,7 +93,8 @@ if spec is not None:
     out_k = np.clip(away / 60, 0.4, 1)
     a[..., 3] *= 1 - soft * membrane * out_k * 0.6
     canvas = Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8), "RGBA")
-    g = np.clip(away / max(1, away[fin].max() if fin.any() else 1), 0, 1)
+    gmax = max(1, away[fin].max() if fin.any() else 1)
+    g = np.clip(away / gmax, 0, 1)
     Image.fromarray(np.dstack([region, g * 255, soft * 255]).astype(np.uint8), "RGB").save(f"{out}/fins.png")
 
     # the pectoral fin, its own sprite from its base to its tip (drawn on top,
@@ -126,6 +127,7 @@ if spec is not None:
         os.remove(f"{out}/pect.png")
     ex, ey, er = spec.get("eye", [0, 0, 0])
     pj["eye"] = [(pad + ex) / cw, (pad + ey) / ch, er / cw]
+    pj["outLen"] = float(gmax) / cw   # G = 1 in fins.png is this far from the body (plane units)
     json.dump(pj, open(f"{out}/pect.json", "w"))
 else:
     for f in ("fins.png", "pect.png", "pect.json"):

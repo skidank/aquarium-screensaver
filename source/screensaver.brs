@@ -105,7 +105,8 @@ sub RunScreenSaver()
         frames = frames + 1
         reportLeft = reportLeft - stepMs
         if reportLeft <= 0
-            print "aquarium fps " + Str(frames / 5) + "  mirror copies/s" + Str(aq.mirCopy / 5) + "  skipped/s" + Str(aq.mirSkip / 5)
+            print "aquarium fps " + Str(frames / 5) + "  fish on screen" + Str(Int(aq.drawn / frames)) + "  mirror copies/s" + Str(aq.mirCopy / 5) + "  skipped/s" + Str(aq.mirSkip / 5)
+            aq.drawn = 0
             aq.mirCopy = 0
             aq.mirSkip = 0
             aqProfileReport(aq, frames)

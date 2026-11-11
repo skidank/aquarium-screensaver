@@ -41,8 +41,8 @@ function aqSpecies() as object
         neon_tetra:  { speed: 110, freq: 4.0, pauseMin: 0, pauseMax: 1, stopChance: 0.05, turnT: 0.3, drift: 7 }
         guppy:       { speed: 80,  freq: 3.0, pauseMin: 0, pauseMax: 3, stopChance: 0.15, turnT: 0.38, drift: 6 }
         betta:       { speed: 35,  freq: 1.2, pauseMin: 2, pauseMax: 8, stopChance: 0.4, turnT: 0.75, drift: 4, blend: true }
-        angelfish:   { speed: 45,  freq: 1.4, pauseMin: 1, pauseMax: 6, stopChance: 0.3, turnT: 0.85, drift: 5, xfade: true }
-        discus:      { speed: 40,  freq: 1.8, pauseMin: 1, pauseMax: 6, stopChance: 0.3, turnT: 0.8, drift: 4, blend: true, xfade: true }
+        angelfish:   { speed: 45,  freq: 1.4, pauseMin: 1, pauseMax: 6, stopChance: 0.3, turnT: 0.85, drift: 5, xfade: true, arcR: 0.6, pivot: 0.45 }
+        discus:      { speed: 40,  freq: 1.8, pauseMin: 1, pauseMax: 6, stopChance: 0.3, turnT: 0.8, drift: 4, blend: true, xfade: true, arcR: 0.6, pivot: 0.45 }
         clown_loach: { speed: 70,  freq: 2.6, pauseMin: 0, pauseMax: 2, stopChance: 0.1, turnT: 0.5, drift: 6 }
         corydoras:   { speed: 30,  freq: 3.2, pauseMin: 1, pauseMax: 4, stopChance: 0.3, turnT: 0.45, drift: 1.5, maxPitch: 12, zBand: [-0.3, 0.3], floor: true }
         pleco:       { speed: 18,  freq: 1.0, pauseMin: 15, pauseMax: 45, stopChance: 0.6, turnT: 0.9, drift: 0, maxPitch: 12, zBand: [-0.3, 0.3], floor: true, blend: true }
@@ -57,6 +57,14 @@ function aqSpecies() as object
         c.maxPitch = c.maxPitch * 0.017453293
         if c.zBand = invalid then c.zBand = [-1, 1]
         if c.floor = invalid then c.floor = false
+        ' arcR: a cruising fish turns in an arc of at least this many body
+        ' lengths (~200 px at scale 1) rather than pivoting at the species rate;
+        ' pivot: the fraction of that rate it keeps at a standstill, so a
+        ' hovering fish still turns, gently, nearly in place (as discus and
+        ' angelfish do). Big near fish turning slowly in arcs also spread their
+        ' view switches out (each one a visible step on the device otherwise).
+        if c.arcR = invalid then c.arcR = 0
+        if c.pivot = invalid then c.pivot = 1
     end for
     return sp
 end function
@@ -327,7 +335,14 @@ sub aqRetarget(f as object)
     if Rnd(0) < 0.3 then reach = 2500 * s
     dx = aqRand(0.25, 1) * reach
     if Rnd(0) < 0.5 then dx = -dx
-    f.tx = aqClamp(f.x + dx, b[0], b[2])
+    ' an arcing fish keeps its targets an arc's width from the ends of its
+    ' band, so a turn back at either end has room instead of running out
+    m = f.c.arcR * 200 * s * 1.5
+    if m > 0 and b[2] - b[0] > 4 * m
+        f.tx = aqClamp(f.x + dx, b[0] + m, b[2] - m)
+    else
+        f.tx = aqClamp(f.x + dx, b[0], b[2])
+    end if
     dx = Abs(f.tx - f.x)
     ' keep climbs and dives shallow enough to finish on the way there
     f.ty = aqClamp(f.y + aqRand(-0.5, 0.5) * (dx + 100 * s), b[1], b[3])
@@ -495,9 +510,14 @@ sub aqSteer(f as object)
             ' a reversal: the shorter arc, unless the target is about level in
             ' depth, when it mostly swings round toward the camera
             if Abs(dz) < 0.2 * ZPX
-                f.turnDir = 1
-                if f.cy < 0 then f.turnDir = -1
-                if Rnd(0) >= 0.6 then f.turnDir = -f.turnDir
+                ' swing round through whichever side has the depth to arc in
+                ' (yaw rising swings a fish heading +x toward +z); with about
+                ' as much either way, mostly toward the camera
+                room = (f.zHi - f.z) - (f.z - f.zLo)
+                side = 1
+                if room < -0.2 or (room <= 0.2 and Rnd(0) >= 0.6) then side = -1
+                f.turnDir = side
+                if f.cy < 0 then f.turnDir = -side
             else if dyaw >= 0
                 f.turnDir = 1
             else
@@ -544,6 +564,11 @@ sub aqUpdateFish(f as object, fr as object, dt as float, steer as boolean, view 
     ad = Abs(dyaw)
     ww = dyaw * 2.5
     rate = c.yawRate
+    if c.arcR > 0
+        rate = f.v / (c.arcR * 200 * f.s)
+        if rate > c.yawRate then rate = c.yawRate
+        if rate < c.yawRate * c.pivot then rate = c.yawRate * c.pivot
+    end if
     if ww > rate then ww = rate
     if ww < -rate then ww = -rate
     w = f.w
@@ -690,6 +715,7 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float)
     for each f in list
         fx = f.x + ox
         if fx > -300 and fx < 2220
+            aq.drawn = aq.drawn + 1
             sh = f.sh
             k = 1 + dk * f.z
             s = f.s * k / sh.scale

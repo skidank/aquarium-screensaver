@@ -60,6 +60,7 @@ function aqCreate() as object
         fishCount: 0
         mirLeft: 0
         mirCopy: 0
+        drawn: 0
         mirSkip: 0
         half: false
         fr: {}
