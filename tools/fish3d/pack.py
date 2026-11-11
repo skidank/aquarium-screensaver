@@ -20,7 +20,8 @@ cycle on (frame f + F/2), which is only a frame boundary for even F.
 Writes the sheet to <png> and its layout to <out>.json.
 usage: pack.py <framesDir> <out> <length> <png> [scale]"""
 import glob, json, os, sys
-from PIL import Image
+from PIL import Image, ImageFilter
+import numpy as np
 
 SCALE = 1.15     # default: rendered larger than nominal, so a near fish is barely upscaled
 GUTTER = 2       # keeps bilinear sampling from bleeding a neighbour's edge texels
@@ -39,7 +40,30 @@ R0 = LIST.index(0)   # the right-profile row
 files = sorted(glob.glob(f"{frames}/s*.png"))
 if len(files) != F * Y:
     sys.exit(f"{frames}: {len(files)} frames, plan wants {F * Y}")
-ims = [Image.open(f) for f in files]
+
+def close_gaps(im, k=7):
+    """Fill gaps a few px wide inside the silhouette. The model is two shells meeting
+    along the outline (index.html); seen head-on or tail-on they meet only through the
+    thin median fins, which leaves a see-through slit down the middle: close it (alpha
+    closing) and colour the filled texels from their opaque neighbours."""
+    im = im.convert("RGBA")
+    a = im.getchannel("A")
+    closed = a.filter(ImageFilter.MaxFilter(k)).filter(ImageFilter.MinFilter(k))
+    av = np.asarray(a).astype(float)
+    cv = np.asarray(closed).astype(float)
+    fill = (av < 16) & (cv > 128)   # true holes only, not see-through fin membrane
+    if not fill.any():
+        return im
+    px = np.asarray(im).astype(float)
+    w = av / 255
+    num = np.dstack([np.asarray(Image.fromarray((px[..., c] * w).astype(np.uint8)).filter(ImageFilter.BoxBlur(k // 2))).astype(float) for c in range(3)])
+    den = np.asarray(Image.fromarray((w * 255).astype(np.uint8)).filter(ImageFilter.BoxBlur(k // 2))).astype(float) / 255
+    col = num / np.maximum(den, 1e-3)[..., None]
+    px[..., :3] = np.where(fill[..., None], np.clip(col, 0, 255), px[..., :3])
+    px[..., 3] = np.where(fill, cv, av)
+    return Image.fromarray(px.astype(np.uint8), "RGBA")
+
+ims = [close_gaps(Image.open(f)) for f in files]
 
 def union(boxes):
     return (min(b[0] for b in boxes), min(b[1] for b in boxes), max(b[2] for b in boxes), max(b[3] for b in boxes))

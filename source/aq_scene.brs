@@ -379,7 +379,7 @@ end sub
 ' small, fast-beating ones in numbers, whose per-fish mirror cells would be
 ' re-made several times a frame. Texture memory decides the list (see
 ' CLAUDE.md): these three cost ~7.3 MB; with the 16-frame angelfish/discus
-' sheets an estimated ~11 MB of the device's 120 MB pool is left, too little
+' (and 12-frame betta) sheets an estimated ~10 MB of the 120 MB pool is left, too little
 ' to add clown_loach (+7.1 MB).
 function aqPreMirrored() as object
     return ["neon_tetra", "guppy", "corydoras"]

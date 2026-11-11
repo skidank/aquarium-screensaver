@@ -22,7 +22,10 @@ summary. Deviations from this design, all found on the device or the emulator:
   blend each swim frame into the next in quarter steps while under 15 frames/s.
 - Angelfish and discus swim as in real footage: rigid body, rippling
   dorsal/anal fins, sweeping tail, sculling pectorals (fins.json + prep.py +
-  index.html), raised eye domes, 16 frames a cycle at cell scale 1.0.
+  index.html), raised eye domes, 16 frames a cycle at cell scale 1.0. The
+  betta (12 frames) and guppy get flowing fins the same way, and every species
+  has a body outline so only the body is puffed (no seam head-on). Section 3.4's
+  cell sizes are the original plan; `assets.json` has today's.
 - Fish more than 400 px outside their layer's view update at quarter rate.
 - The SceneGraph `Aquarium`/`Fish` components and the legacy-sheet adapter are
   gone (section 4.9 no longer applies).

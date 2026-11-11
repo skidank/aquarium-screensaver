@@ -25,9 +25,15 @@ images:
 # horizontal stretch is all but exact, so they can be sparse
 VIEWS := -90,-79,-68,-56,-42,-24,0,24,42,56,68,79,90
 ANGEL_MOTION := waves=0.5,wag=1.5,finAmp=0.03,finWaves=2.5,caudAmp=0.04,pectAmp=22,pectOpen=25,pectN=2
+# Betta: long fins that flow like cloth (the wave runs out along the rays and the
+# edges flutter) on a steady body with a flatter cross-section; 12 frames.
+BETTA_MOTION := tpow=0.5,waves=0.6,wag=2,finAmp=0.06,finWaves=1.0,finOut=0.6,caudAmp=0.08,caudOut=0.8,frill=0.015,pectAmp=25,pectOpen=25,pectN=2
+# Guppy (fancy male): hovers on a fairly steady body; the big fan tail sways and
+# ripples, the dorsal waves like a flag, the pectorals beat.
+GUPPY_MOTION := tpow=0.5,waves=0.8,wag=3,finAmp=0.04,finWaves=1.0,finOut=0.5,caudAmp=0.10,caudOut=0.5,frill=0.012,pectAmp=30,pectOpen=25,pectN=2
 DISCUS_MOTION := waves=0.5,wag=1,finAmp=0.02,finWaves=2,caudAmp=0.05,pectAmp=20,pectOpen=25,pectN=2
-SHEETS := discus:200:0.11:0.008:16:$(DISCUS_MOTION):1.0 neon_tetra:80:0.09:0.11:8 guppy:100:0.08:0.14:8 \
-	corydoras:110:0.14:0.10:8 betta:170:0.09:0.05:8 clown_loach:190:0.11:0.11:8 \
+SHEETS := discus:200:0.11:0.008:16:$(DISCUS_MOTION):1.0 neon_tetra:80:0.09:0.11:8 guppy:100:0.05:0.055:8:$(GUPPY_MOTION) \
+	corydoras:110:0.12:0.10:8 betta:170:0.05:0.02:12:$(BETTA_MOTION):1.0 clown_loach:190:0.09:0.11:8 \
 	angelfish:190:0.07:0.015:16:$(ANGEL_MOTION):1.0 pleco:220:0.12:0.08:8
 
 sheets:
