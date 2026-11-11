@@ -28,6 +28,20 @@ DECOR = {
 
 WATER = np.array([38, 92, 98], float)
 
+# The tank's light: clear tropical water, slightly blue. Scenery (background,
+# decor, gravel) goes through tropical() last: the colour matrix takes the
+# yellow out (less red, green leaning toward cyan, more blue), then a gamma
+# lift brightens the mid-tones without clipping the highlights. Fish don't:
+# their sheets come from fish3d with their own lighting.
+TROPICAL = np.array([[0.90, 0.06, 0.00],
+                     [0.00, 0.94, 0.08],
+                     [0.00, 0.10, 1.04]])
+LIFT = 1.18
+
+def tropical(rgb):
+    rgb = np.clip(rgb @ TROPICAL.T, 0, 255)
+    return 255 * (rgb / 255) ** (1 / LIFT)
+
 def grade(im, haze, sat=1.0):
     """Pull colours toward the water tone so sprites sit in the hazy tank."""
     a = np.asarray(im).astype(float)
@@ -98,7 +112,7 @@ def fish(name, length, tail_frac, meta):
 EXPOSURE = {"rock_large": 0.68, "rock_medium": 0.72, "rock_cluster": 0.75, "moss_rock": 0.85,
             "driftwood_large": 0.75, "driftwood_small": 0.75, "anubias": 0.66}
 SATURATION = {"driftwood_large": 0.6, "driftwood_small": 0.6, "anubias": 0.6}
-FOG = np.array([45, 100, 105], float)
+FOG = np.array([42, 104, 140], float)
 NEAR = ("vallisneria", "java_fern", "amazon_sword")  # also drawn out of focus against the glass
 
 def tone(rgb, exposure, sat, haze, light_bottom=1.0):
@@ -106,7 +120,7 @@ def tone(rgb, exposure, sat, haze, light_bottom=1.0):
     grey = rgb.mean(-1, keepdims=True)
     rgb = grey + (rgb - grey) * sat
     light = np.linspace(1.0, light_bottom, rgb.shape[0])[:, None, None]
-    return np.clip(rgb * exposure * light * (1 - haze) + FOG * haze, 0, 255)
+    return tropical(np.clip(rgb * exposure * light * (1 - haze) + FOG * haze, 0, 255))
 
 def underwater(im, exposure, sat, haze, blur=0):
     """Lit from above (darker toward the base), desaturated and hazed toward the water;
@@ -143,7 +157,7 @@ def background(meta):
     pano = pano.resize((round(pano.width * 1250 / pano.height), 1250), Image.LANCZOS)
     pano = pano.crop((0, 20, pano.width, 1100)).filter(ImageFilter.GaussianBlur(2.5))
     a = np.asarray(pano).astype(float)
-    pano = Image.fromarray((a * 0.92 + np.array([60, 120, 128]) * 0.08).astype(np.uint8))
+    pano = Image.fromarray(tropical(a * 0.92 + np.array([60, 125, 165]) * 0.08).astype(np.uint8))
     tiles = 3
     tw = math.ceil(pano.width / tiles)
     overlap = 4
@@ -257,7 +271,7 @@ def vignette():
     nx, ny = xs / w * 2 - 1, ys / h * 2 - 1
     alpha = np.clip((np.hypot(nx * 0.9, ny) - 0.55) / 0.9, 0, 1) ** 1.6 * 0.75
     img = np.zeros((h, w, 4), np.uint8)
-    img[..., :3] = (0, 12, 18)
+    img[..., :3] = (0, 10, 30)
     img[..., 3] = (alpha * 255).astype(np.uint8)
     Image.fromarray(img, "RGBA").save(os.path.join(OUT, "vignette.png"))
 

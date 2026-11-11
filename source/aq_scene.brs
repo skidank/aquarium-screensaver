@@ -164,7 +164,7 @@ end sub
 ' The water between the far fish and the mid layer, which lifts the blacks of
 ' distant things the way water does: colour and strength.
 function aqHaze() as integer
-    return &h2A667033
+    return &h2C72A833
 end function
 
 ' A copy of one background tile with the light rays and then the haze painted
