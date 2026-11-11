@@ -79,14 +79,23 @@ end function
 ' yawList[r], ascending over -90..90 (the engine mirrors it for the other
 ' half); the views can crowd toward head-on and tail-on, where the outline
 ' changes fastest. rpAt[d] is the fractional row for yaw d - 90 degrees.
-' Each row's cells are cropped to that row's extent (rows[r] = [w, h]) about the
-' cell centre, which stays the fish's pivot, and are shelf-packed onto one or
+' Each row's cells are cropped tight to that row's extent (rows[r] = [w, h]);
+' pivots[r] = [x, y] is where the fish's origin (the pivot) sits in them
+' (older sheets, cropped about the centre, have none: the middle), and they are
+' shelf-packed onto one or
 ' more pages (sheet_<name>.png, sheet_<name>_1.png, ...) at cells[i] = [page,
 ' x, y]; aquarium/tools/fish3d/pack.py makes them. Each region scales
 ' bilinearly. Returns invalid if a page can't be loaded (texture memory short):
 ' that species is then left out rather than crashing the screensaver.
 function aqSheet(sh as object, uri as string, preMirror as boolean) as object
-    r = { cw: sh.cw, ch: sh.ch, frames: sh.frames, yaws: sh.yaws, widths: sh.widths, scale: sh.scale, rows: sh.rows, cells: [], mcells: invalid }
+    r = { cw: sh.cw, ch: sh.ch, frames: sh.frames, yaws: sh.yaws, widths: sh.widths, scale: sh.scale, rows: sh.rows, pivots: sh.pivots, cells: [], mcells: invalid }
+    if r.pivots = invalid
+        ' sheets cropped about the cell centre: the pivot is the middle
+        r.pivots = []
+        for each q in sh.rows
+            r.pivots.Push([q[0] / 2, q[1] / 2])
+        end for
+    end if
     r.rpAt = []
     ys = sh.yawList
     k = 0
@@ -745,10 +754,11 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float)
             p = f.phase * sh.frames
             fr = Int(p)
             ' small, distant fish (g.coarse) step through every other frame of a
-            ' long cycle: invisible at their size, and it halves the mirror copies
-            ' they ask for, which otherwise starve the near fish drawn after them
-            ' (measured on the device: up to 85 copies/s skipped, a stutter)
-            coarse = g.coarse and sh.frames >= 12
+            ' 16-frame cycle: invisible at their size, and it halves the mirror
+            ' copies they ask for, which otherwise starve the near fish drawn
+            ' after them (measured on the device: up to 85 copies/s skipped, a
+            ' stutter). Not shorter cycles: 6 of a betta's 12 stepped visibly
+            coarse = g.coarse and sh.frames >= 16
             if coarse then fr = fr - (fr mod 2)
             ' the next swim frame, blended in on top (slow beaters only), at the
             ' fraction of the way to it in quarters; -1 = none
@@ -773,9 +783,11 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float)
                 if f.mirRow[0] = xr then oldK = 0
                 if oldK < 0 and f.mirRow.Count() > 1 and f.mirRow[1] = xr then oldK = 1
             end if
+            mirA = false   ' the cell drawn is a mirror image (its pivot mirrors too)
             if f.flip
                 idx = row * sh.frames + (fr + sh.half) mod sh.frames
                 if idxB >= 0 then idxB = row * sh.frames + (fr + 1 + sh.half) mod sh.frames
+                mirA = true
                 if sh.mcells <> invalid
                     cell = sh.mcells[idx]
                     if idxB >= 0 then cellB = sh.mcells[idxB]
@@ -791,6 +803,7 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float)
                         cell = f.mirRegs[-2 - k][row]   ' last frame's, for a frame more
                     else
                         cell = sh.cells[idx]           ' no mirror bitmap: unmirrored
+                        mirA = false
                     end if
                 end if
             else
@@ -799,10 +812,12 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float)
             end if
             ' the old view's cell (same swim frame, or for a mirrored one the
             ' slot that still holds it)
+            mirB = false
             if xr >= 0
                 xi = xr * sh.frames + fr
                 if f.xFlip
                     xi = xr * sh.frames + (fr + sh.half) mod sh.frames
+                    mirB = true
                     if sh.mcells <> invalid
                         cellB = sh.mcells[xi]
                     else if oldK >= 0
@@ -812,10 +827,14 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float)
                     cellB = sh.cells[xi]
                 end if
             end if
+            ' placed so the row's pivot (the fish's origin, pivots[row] in the cell;
+            ' for a mirror image, measured from the other side) lands on the fish
             q = sh.rows[row]
+            pv = sh.pivots[row]
             sx = s * f.stretch
-            hw = q[0] * sx / 2
-            hh = q[1] * s / 2
+            hw = pv[0] * sx
+            if mirA then hw = (q[0] - pv[0]) * sx
+            hh = pv[1] * s
             c = Cos(theta * 0.017453293)
             sn = Sin(theta * 0.017453293)
             x = Int(fx - (hw * c + hh * sn))
@@ -842,9 +861,11 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float)
                 if xr >= 0
                     ' the old view, stretched to the same width, placed by its own cell
                     q = sh.rows[xr]
+                    pv = sh.pivots[xr]
                     sx = s * f.vw / sh.widths[xr]
-                    hw = q[0] * sx / 2
-                    hh = q[1] * s / 2
+                    hw = pv[0] * sx
+                    if mirB then hw = (q[0] - pv[0]) * sx
+                    hh = pv[1] * s
                     x = Int(fx - (hw * c + hh * sn))
                     y = Int(sy - (hh * c - hw * sn))
                 end if

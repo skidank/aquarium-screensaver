@@ -2,9 +2,9 @@
 one column per swim-cycle frame (yaw-major, as render.mjs writes them). Every
 frame is first made into a full cell of the same size (the union bounding box,
 centred on the fish's origin, plus a 2 px transparent gutter on every side);
-then each row's cells are cropped to that row's own extent, symmetrically about
-the cell centre so the centre (the engine's pivot) stays the fish's origin, and
-still with a 2 px transparent gutter. A head-on row is far narrower than a
+then each row's cells are cropped tight to that row's own extent, each side on
+its own, still with a 2 px transparent gutter; pivots[r] records where the cell
+centre (the fish's origin, the engine's pivot) sits in row r's crop. A head-on row is far narrower than a
 profile one, so this saves about a third of the texture memory while every
 drawn pixel stays identical. rows[r] = [w, h] is row r's cell size; the cells
 are shelf-packed and cells[r * F + f] = [page, x, y] is where each one is.
@@ -92,17 +92,22 @@ for im in ims:
     c = Image.new("RGBA", (cw, ch))
     c.paste(im.crop(box).resize((cw - g2, ch - g2), Image.LANCZOS), (GUTTER, GUTTER))
     cells.append(c)
-# per-row crop: the margin every frame of the row leaves clear on both sides
-rows = []
+# per-row crop: tight to what every frame of the row covers (plus the gutter), on
+# each side independently; the pivot (the cell centre) is recorded per row, as it
+# is no longer the middle of the crop. Symmetric crops kept as much blank on the
+# short side as the long one needed (~11 MB over the sheets)
+rows, pivots = [], []
 for r in range(Y):
     x0, y0, x1, y1 = cw, ch, 0, 0
     for c in cells[r * F:(r + 1) * F]:
-        b = c.getchannel("A").getbbox()
+        # texels under alpha 8 (3 %) are invisible: the resampling's faint fringe
+        b = c.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox()
         if b:
             x0, y0, x1, y1 = min(x0, b[0]), min(y0, b[1]), max(x1, b[2]), max(y1, b[3])
-    mx = max(0, min(x0, cw - x1) - GUTTER)
-    my = max(0, min(y0, ch - y1) - GUTTER)
-    rows.append((mx, my, cw - 2 * mx, ch - 2 * my))
+    x0, y0 = max(0, x0 - GUTTER), max(0, y0 - GUTTER)
+    x1, y1 = min(cw, x1 + GUTTER), min(ch, y1 + GUTTER)
+    rows.append((x0, y0, x1 - x0, y1 - y0))
+    pivots.append([round(cw / 2 - x0, 2), round(ch / 2 - y0, 2)])
 # Shelf-pack every cell (tallest first) into pages PAGE_W wide, each under
 # MAX_MB decoded: rows differ a lot in width, so stacking whole rows would pad
 # the narrow head-on rows out to the profile width and save nothing.
@@ -138,6 +143,6 @@ for k, items in enumerate(pages):
     total += pmb
     print(name, sheet.size, f"{pmb:.1f} MB decoded")
 json.dump({"cw": cw, "ch": ch, "yaws": Y, "frames": F, "yawList": LIST, "mirror": plan.get("mirror", False), "pages": len(pages),
-           "rows": [[w, h] for mx, my, w, h in rows], "cells": place,
+           "rows": [[w, h] for mx, my, w, h in rows], "pivots": pivots, "cells": place,
            "widths": widths, "scale": SCALE}, open(out + ".json", "w"))
 print(png, f"{len(pages)} page(s), {total:.1f} MB decoded")
