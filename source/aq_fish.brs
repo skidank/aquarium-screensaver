@@ -39,13 +39,11 @@
 function aqSpecies() as object
     sp = {
         neon_tetra:  { speed: 110, freq: 4.0, pauseMin: 0, pauseMax: 1, stopChance: 0.05, turnT: 0.3, drift: 7 }
-        guppy:       { speed: 80,  freq: 3.0, pauseMin: 0, pauseMax: 3, stopChance: 0.15, turnT: 0.38, drift: 6 }
+        guppy:       { speed: 80,  freq: 3.0, pauseMin: 0, pauseMax: 3, stopChance: 0.15, turnT: 0.38, drift: 6, blend: true }
         betta:       { speed: 35,  freq: 1.2, pauseMin: 2, pauseMax: 8, stopChance: 0.4, turnT: 0.75, drift: 4, blend: true }
-        angelfish:   { speed: 45,  freq: 1.4, pauseMin: 1, pauseMax: 6, stopChance: 0.3, turnT: 0.85, drift: 5, xfade: true, arcR: 0.6, pivot: 0.45 }
-        discus:      { speed: 40,  freq: 1.8, pauseMin: 1, pauseMax: 6, stopChance: 0.3, turnT: 0.8, drift: 4, blend: true, xfade: true, arcR: 0.6, pivot: 0.45 }
-        clown_loach: { speed: 70,  freq: 2.6, pauseMin: 0, pauseMax: 2, stopChance: 0.1, turnT: 0.5, drift: 6 }
-        corydoras:   { speed: 30,  freq: 3.2, pauseMin: 1, pauseMax: 4, stopChance: 0.3, turnT: 0.45, drift: 1.5, maxPitch: 12, zBand: [-0.3, 0.3], floor: true }
-        pleco:       { speed: 18,  freq: 1.0, pauseMin: 15, pauseMax: 45, stopChance: 0.6, turnT: 0.9, drift: 0, maxPitch: 12, zBand: [-0.3, 0.3], floor: true, blend: true }
+        angelfish:   { speed: 45,  freq: 1.4, pauseMin: 1, pauseMax: 6, stopChance: 0.3, turnT: 0.85, drift: 5, xfade: true, arcR: 0.6, pivot: 0.12 }
+        discus:      { speed: 40,  freq: 1.8, pauseMin: 1, pauseMax: 6, stopChance: 0.3, turnT: 0.8, drift: 4, blend: true, xfade: true, arcR: 0.6, pivot: 0.12 }
+        clown_loach: { speed: 70,  freq: 2.6, pauseMin: 0, pauseMax: 2, stopChance: 0.1, turnT: 0.5, drift: 6, xfade: true, arcR: 0.4, pivot: 0.25, blend: true }
     }
     for each name in sp
         c = sp[name]
@@ -87,6 +85,19 @@ end function
 ' x, y]; aquarium/tools/fish3d/pack.py makes them. Each region scales
 ' bilinearly. Returns invalid if a page can't be loaded (texture memory short):
 ' that species is then left out rather than crashing the screensaver.
+' Where the fish's origin is in a cell as drawn: a sheet cell (kind 0) is
+' cropped to its own extent at off[i] = [ox, oy, w, h] inside its row's box,
+' whose pivot is pivots[row]; a whole-mirrored-sheet cell (1) is that cell
+' mirrored; a per-fish mirror slot (2) holds the whole row box mirrored.
+function aqPivot(sh as object, row as integer, i as integer, kind as integer) as object
+    pv = sh.pivots[row]
+    if kind = 2 then return [sh.rows[row][0] - pv[0], pv[1]]
+    o = sh.off[i]
+    px = pv[0] - o[0]
+    if kind = 1 then px = o[2] - px
+    return [px, pv[1] - o[1]]
+end function
+
 function aqSheet(sh as object, uri as string, preMirror as boolean) as object
     r = { cw: sh.cw, ch: sh.ch, frames: sh.frames, yaws: sh.yaws, widths: sh.widths, scale: sh.scale, rows: sh.rows, pivots: sh.pivots, cells: [], mcells: invalid }
     if r.pivots = invalid
@@ -115,10 +126,18 @@ function aqSheet(sh as object, uri as string, preMirror as boolean) as object
         if b = invalid then return invalid
         bmps.Push(b)
     end for
+    ' each cell's own crop in its row's box (older sheets: the whole box)
+    r.off = []
     for i = 0 to sh.yaws * sh.frames - 1
         q = sh.cells[i]
         rw = sh.rows[Int(i / sh.frames)]
-        reg = aqSubRegion(bmps[q[0]], q[1], q[2], rw[0], rw[1])
+        if q.Count() > 3
+            r.off.Push([q[5], q[6], q[3], q[4]])
+        else
+            r.off.Push([0, 0, rw[0], rw[1]])
+        end if
+        o = r.off[i]
+        reg = aqSubRegion(bmps[q[0]], q[1], q[2], o[2], o[3])
         if reg = invalid then return invalid
         r.cells.Push(reg)
     end for
@@ -139,8 +158,8 @@ function aqSheet(sh as object, uri as string, preMirror as boolean) as object
             mc = []
             for i = 0 to sh.yaws * sh.frames - 1
                 q = sh.cells[i]
-                rw = sh.rows[Int(i / sh.frames)]
-                reg = aqSubRegion(mbmps[q[0]], mbmps[q[0]].GetWidth() - q[1] - rw[0], q[2], rw[0], rw[1])
+                o = r.off[i]
+                reg = aqSubRegion(mbmps[q[0]], mbmps[q[0]].GetWidth() - q[1] - o[2], q[2], o[2], o[3])
                 if reg = invalid then exit for
                 mc.Push(reg)
             end for
@@ -202,7 +221,8 @@ function aqAddFish(aq as object, g as object, name as string, yTop as float, yBo
     f.yaw = aqRand(0, 0.3)
     if Rnd(0) < 0.5 then f.yaw = f.yaw + 3.1415927
     aqFace(f)
-    ' Slow beaters (blend: pleco, betta, discus) blend each swim frame into
+    ' Slow beaters (blend: betta, discus; and guppy, clown loach, whose
+    ' mirrored sheets make the blend's second cell free) blend each swim frame into
     ' the next (aqDrawFish) while their live frame rate (frames x beat) is
     ' under 24 a second; otherwise their picture steps every 40-300 ms, which
     ' reads as chunky on a big near fish (the discus, at 16 frames, when it
@@ -463,7 +483,9 @@ sub aqView(f as object)
     end if
     f.stretch = w / ws[row]
     f.vw = w
-    if f.xfade and f.row >= 0 and (row <> f.row or flip <> f.flip)
+    ' (a fade in progress runs to the end: restarted, its top layer snapped to the
+    ' next view at high alpha, a full view step just one view late)
+    if f.xfade and f.xT <= 0 and f.row >= 0 and (row <> f.row or flip <> f.flip)
         f.xRow = f.row
         f.xFlip = f.flip
         f.xT = 1
@@ -674,9 +696,9 @@ end sub
 ' current cell, made at theta 0 whenever the cell changes, and is drawn from it
 ' with positive scales like any other fish. Species with many fast-beating fish
 ' (aqPreMirrored) have a whole mirrored sheet instead.
-' The copy is made with alpha off, so it overwrites every pixel of the cell's
-' rectangle (checked in the emulator by reading the pixels back); the bitmap is
-' only cleared when the row, and so the rectangle, changes. A blending fish
+' The bitmap is cleared and the cell copied with alpha off into its place in
+' the row's box (each cell is cropped on its own, so it covers only part of
+' that box). A blending fish
 ' has two slots, two bitmaps (this swim frame and the next); keep is the slot
 ' that must not be replaced (-1: any). Swim-frame changes are capped at aq.mirLeft copies per
 ' frame; a change of row always copies, so the cell shown always matches the
@@ -699,10 +721,12 @@ function aqMirrored(aq as object, f as object, sh as object, row as integer, idx
     aq.mirLeft = aq.mirLeft - 1
     aq.mirCopy = aq.mirCopy + 1
     b = f.mirBmps[k]
-    ' a new rectangle: clear what a bigger row may have left around it
-    if mr[k] >= 0 and mr[k] <> row then b.Clear(0)
+    ' the slot holds the row's whole box mirrored; each cell covers only its
+    ' own crop of it, so clear what the last one left
+    b.Clear(0)
     q = sh.rows[row]
-    b.DrawScaledObject(q[0], 0, -1, 1, sh.cells[idx])
+    o = sh.off[idx]
+    b.DrawScaledObject(q[0] - o[0], o[1], -1, 1, sh.cells[idx])
     mi[k] = idx
     mr[k] = row
     return k
@@ -783,16 +807,21 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float)
                 if f.mirRow[0] = xr then oldK = 0
                 if oldK < 0 and f.mirRow.Count() > 1 and f.mirRow[1] = xr then oldK = 1
             end if
-            mirA = false   ' the cell drawn is a mirror image (its pivot mirrors too)
+            ' kind of each cell drawn, for where its pivot is (aqPivot): 0 a sheet
+            ' cell, 1 a whole-mirrored-sheet cell, 2 a per-fish mirror slot
+            kA = 0
+            iA = row * sh.frames + fr
             if f.flip
                 idx = row * sh.frames + (fr + sh.half) mod sh.frames
                 if idxB >= 0 then idxB = row * sh.frames + (fr + 1 + sh.half) mod sh.frames
-                mirA = true
+                iA = idx
                 if sh.mcells <> invalid
                     cell = sh.mcells[idx]
                     if idxB >= 0 then cellB = sh.mcells[idxB]
+                    kA = 1
                 else
                     k = aqMirrored(aq, f, sh, row, idx, oldK)
+                    kA = 2
                     if k >= 0
                         cell = f.mirRegs[k][row]
                         if idxB >= 0
@@ -803,37 +832,39 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float)
                         cell = f.mirRegs[-2 - k][row]   ' last frame's, for a frame more
                     else
                         cell = sh.cells[idx]           ' no mirror bitmap: unmirrored
-                        mirA = false
+                        kA = 0
                     end if
                 end if
             else
-                cell = sh.cells[row * sh.frames + fr]
+                cell = sh.cells[iA]
                 if idxB >= 0 then cellB = sh.cells[idxB]
             end if
-            ' the old view's cell (same swim frame, or for a mirrored one the
-            ' slot that still holds it)
-            mirB = false
+            ' the next frame (same row, same kind of cell) or the old view's cell
+            ' (same swim frame, or for a mirrored one the slot that still holds it)
+            rB = row
+            iB = idxB
+            kB = kA
             if xr >= 0
-                xi = xr * sh.frames + fr
+                rB = xr
+                iB = xr * sh.frames + fr
+                kB = 0
                 if f.xFlip
-                    xi = xr * sh.frames + (fr + sh.half) mod sh.frames
-                    mirB = true
+                    iB = xr * sh.frames + (fr + sh.half) mod sh.frames
                     if sh.mcells <> invalid
-                        cellB = sh.mcells[xi]
+                        cellB = sh.mcells[iB]
+                        kB = 1
                     else if oldK >= 0
                         cellB = f.mirRegs[oldK][xr]
+                        kB = 2
                     end if
                 else
-                    cellB = sh.cells[xi]
+                    cellB = sh.cells[iB]
                 end if
             end if
-            ' placed so the row's pivot (the fish's origin, pivots[row] in the cell;
-            ' for a mirror image, measured from the other side) lands on the fish
-            q = sh.rows[row]
-            pv = sh.pivots[row]
+            ' placed so the fish's origin (the pivot) lands on the fish
+            pv = aqPivot(sh, row, iA, kA)
             sx = s * f.stretch
             hw = pv[0] * sx
-            if mirA then hw = (q[0] - pv[0]) * sx
             hh = pv[1] * s
             c = Cos(theta * 0.017453293)
             sn = Sin(theta * 0.017453293)
@@ -858,17 +889,14 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float)
             ' the next swim frame fading in over this one (for an opaque fish the
             ' one under it stays opaque, so the fish never turns see-through)
             if cellB <> invalid
-                if xr >= 0
-                    ' the old view, stretched to the same width, placed by its own cell
-                    q = sh.rows[xr]
-                    pv = sh.pivots[xr]
-                    sx = s * f.vw / sh.widths[xr]
-                    hw = pv[0] * sx
-                    if mirB then hw = (q[0] - pv[0]) * sx
-                    hh = pv[1] * s
-                    x = Int(fx - (hw * c + hh * sn))
-                    y = Int(sy - (hh * c - hw * sn))
-                end if
+                ' placed by its own pivot (each cell is cropped on its own); the
+                ' old view stretched to the same width
+                if xr >= 0 then sx = s * f.vw / sh.widths[xr]
+                pv = aqPivot(sh, rB, iB, kB)
+                hw = pv[0] * sx
+                hh = pv[1] * s
+                x = Int(fx - (hw * c + hh * sn))
+                y = Int(sy - (hh * c - hw * sn))
                 screen.DrawTransformedObject(x, y, theta, sx, s, cellB, &hFFFFFF00 + Int(Int(a * u * 40 + 0.5) * 6.375))
             end if
         end if

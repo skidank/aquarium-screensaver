@@ -40,10 +40,14 @@ BETTA_MOTION := tpow=0.5,waves=0.6,wag=2,finAmp=0.06,finWaves=1.0,finOut=0.6,cau
 # Guppy (fancy male): hovers on a fairly steady body; the big fan tail sways and
 # ripples, the dorsal waves like a flag, the pectorals beat.
 GUPPY_MOTION := tpow=0.5,waves=0.8,wag=3,finAmp=0.04,finWaves=1.0,finOut=0.5,caudAmp=0.10,caudOut=0.5,frill=0.012,flare=0.02,pectAmp=30,pectOpen=25,pectN=2
+# Clown loach: carangiform -- the rear third bends into a strong tail beat; the big
+# opaque red pectorals (cut from the photo) paddle held out wide, the belly fins
+# paddle too; 12 frames.
+LOACH_MOTION := waves=0.6,wag=2,finAmp=0.04,finWaves=1.0,caudAmp=0.02,caudAng=30,caudOut=0.3,flare=0.02,pectAmp=30,pectOpen=40,pectN=2
 DISCUS_MOTION := waves=0.6,wag=1,finAmp=0.02,finWaves=2,caudAmp=0.03,caudAng=35,caudOut=0.25,flare=0.01,pectAmp=20,pectOpen=25,pectN=2
 SHEETS := discus:200:0.07:0.02:16:$(DISCUS_MOTION):1.0 neon_tetra:80:0.09:0.11:8 guppy:100:0.05:0.055:8:$(GUPPY_MOTION) \
-	corydoras:110:0.12:0.10:8 betta:170:0.05:0.02:12:$(BETTA_MOTION):1.0 clown_loach:190:0.09:0.11:8 \
-	angelfish:190:0.045:0.035:16:$(ANGEL_MOTION):1.0 pleco:220:0.12:0.08:8
+	betta:170:0.05:0.02:12:$(BETTA_MOTION):1.0 clown_loach:190:0.09:0.06:12:$(LOACH_MOTION) \
+	angelfish:190:0.045:0.035:16:$(ANGEL_MOTION):1.0
 
 sheets:
 	@for s in $(SHEETS); do set -- $$(echo $$s | tr : ' '); VIEWS=$(VIEWS) tools/fish3d/build.sh $$1 $$2 $$3 $$4 $$5 "$$6" $$7 || exit 1; done

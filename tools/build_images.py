@@ -14,9 +14,9 @@ OUT = os.path.join(ROOT, "..", "images", "aquarium")
 
 # name: (length px at full scale, tail fraction of length)
 FISH = {
-    "neon_tetra": (80, 0.28), "guppy": (100, 0.42), "corydoras": (110, 0.28),
+    "neon_tetra": (80, 0.28), "guppy": (100, 0.42),
     "betta": (170, 0.38), "clown_loach": (190, 0.24), "angelfish": (190, 0.30),
-    "discus": (200, 0.20), "pleco": (220, 0.25),
+    "discus": (200, 0.20),
 }
 # name: (axis, px) - decor is scaled so that axis ("w" or "h") has that size
 DECOR = {
@@ -133,10 +133,16 @@ def underwater(im, exposure, sat, haze, blur=0):
     a[..., 3] = np.clip((np.asarray(alpha).astype(float) - 38) / 217, 0, 1) * 255
     return Image.fromarray(a.astype(np.uint8), "RGBA")
 
+# Decor the engine draws mirrored while swaying (rotated, where a negative scale
+# doesn't flip on the device): only these get a mirrored "_l" copy; still pieces
+# are mirrored at draw time (aqDecor).
+SWAY_MIRRORED = {"decor_vallisneria"}
+
 def save_pair(im, name):
-    """Save a texture plus its mirrored "_l" copy (negative scale isn't reliable)."""
+    """Save a texture, plus its mirrored "_l" copy if it is drawn mirrored while swaying."""
     im.save(os.path.join(OUT, f"{name}.png"))
-    im.transpose(Image.FLIP_LEFT_RIGHT).save(os.path.join(OUT, f"{name}_l.png"))
+    if name in SWAY_MIRRORED or name.endswith("_near"):
+        im.transpose(Image.FLIP_LEFT_RIGHT).save(os.path.join(OUT, f"{name}_l.png"))
 
 def decor(name, axis, size, meta):
     im = crop(Image.open(os.path.join(RAW, f"decor_{name}.png")).convert("RGBA"))

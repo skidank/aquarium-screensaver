@@ -18,8 +18,9 @@ summary. Deviations from this design, all found on the device or the emulator:
   background tiles (the rays no longer breathe), the vignette is drawn as edge
   bands, the background is opaque with no Clear, bubbles are 18 not 28.
 - Pacing: a steady-30 fps fallback with a retry of 60; integer-ms time.
-- Slow species (pleco, betta, discus; not the angelfish, whose fins flicker)
-  blend each swim frame into the next in quarter steps while under 15 frames/s.
+- Slow species (betta, discus; not the angelfish, whose fins flicker)
+  blend each swim frame into the next in quarter steps while under 24 frames/s
+  (guppy and clown loach too: their mirrored sheets make it free).
 - Angelfish and discus swim as in real footage: rigid body, rippling
   dorsal/anal fins, sweeping tail, sculling pectorals (fins.json + prep.py +
   index.html), raised eye domes, 16 frames a cycle at cell scale 1.0. The
@@ -27,6 +28,16 @@ summary. Deviations from this design, all found on the device or the emulator:
   has a body outline so only the body is puffed (no seam head-on). Section 3.4's
   cell sizes are the original plan; `assets.json` has today's.
 - Fish more than 400 px outside their layer's view update at quarter rate.
+- The corydoras and pleco were dropped (2026-11-12) for texture memory; where
+  sections 3.4 and 4.3 below still list them, that is the original plan.
+- Deferred (from the 2026-11-12 review; do if they show):
+  - Hovering angelfish animate at ~9 frames/s and can't blend (their fins
+    flicker): more frames (~5-10 MB, re-render) if they look steppy. A faster
+    idle beat would conflict with the footage (they idle slowly).
+  - `coarse` (every other swim frame) is per group (far only); gate it by a
+    fish's size on screen if a distant fish ever steps visibly.
+  - Memory, if ever needed: loach at cell scale 1.0 (-4.4 MB, softer up
+    close); background tiles at 1/3 res (-2.2 MB, softer rays, banding risk).
 - The SceneGraph `Aquarium`/`Fish` components and the legacy-sheet adapter are
   gone (section 4.9 no longer applies).
 
@@ -69,6 +80,13 @@ Betta
 - Body barely moves; the huge fins do the work and move slowly.
 - Fins billow like fabric: waves run outward along the rays to frilly,
   fluttering edges; the fins trail the body and flow together.
+
+Clown loach
+- Swims carangiform: the front of the body stays fairly straight, the rear
+  third bends into a strong side-to-side beat of the forked red tail.
+- The big red pectorals are opaque paddles held out wide and beating
+  constantly (the most visible motion head-on); the red pelvic fins paddle too;
+  the dorsal is held up.
 
 Guppy
 - Often hovers nose-up on a fairly steady body that bends mostly just before
@@ -307,7 +325,7 @@ place of the old `10 30 beats`. In the Makefile SHEETS tuples, the 5th field
 (discus, angelfish, betta) may go to 8 later if the beat steps show at their
 1.2–1.8 Hz; that costs +33 % of their sheet.
 
-### 3.4 Sizes (cells at 1.15×, F = 6, 6×12 layout)
+### 3.4 Sizes (cells at 1.15×, F = 6, 6×12 layout; the original plan, incl. the since-dropped pleco and corydoras)
 
 | species | cell (px) | sheet (px) | decoded MB |
 |---|---|---|---|
@@ -375,8 +393,9 @@ harness ignores it).
 - `meta = ParseJson(ReadAsciiFile("pkg:/images/aquarium/assets.json"))`.
 - Bitmaps: `bg_0..2.jpg`, `gravel.png`, `caustics_strip.png`, `bubble.png`,
   `ray.png`, `shadow.png`, `vignette.png`, every `decor_*.png` used by the scene
-  (the `_l` mirrored decor files are **still needed**: negative scale is not a
-  documented flip on the device either), each wrapped in a full-size `roRegion`
+  (a still piece is mirrored at draw time, at angle 0 where a negative scaleX
+  flips on the device; only the swaying vallisneria and `_near` plants, drawn
+  rotated, need `_l` mirrored files), each wrapped in a full-size `roRegion`
   with `SetScaleMode(1)`.
 - Sheets: per species one `roBitmap` and `yaws × frames` regions
   (`aqSheet(meta.sheets[name], uri)` → `{cells[], cw, ch, frames, yaws, scale}`),

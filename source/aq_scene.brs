@@ -89,7 +89,7 @@ function aqCreate() as object
     aq.far.alphaK = 1 - (aqHaze() and 255) / 255   ' behind the haze
     aq.midBack = aqGroup(aq, 1.0, 1.0, invalid)
     aq.far.coarse = true      ' small and distant: every other swim frame (aqDrawFish)
-    aq.midBack.coarse = true
+    ' (not midBack: its discus/angelfish are full size, 130-270 px)
     aq.midFront = aqGroup(aq, 1.0, 1.0, k.GRAVEL_Y + 90)
     aq.nearFish = aqGroup(aq, 1.2, 1.2, invalid)
     aq.midW = k.SCREEN_W + k.CAM
@@ -226,9 +226,11 @@ end sub
 ' can't be loaded.
 function aqDecor(aq as object, name as string, cx as float, baseY as float, scale as float, mirror as boolean, sway as float) as dynamic
     a = aq.meta.decor[name]
-    ' mirrored textures rather than negative scale, which isn't a documented flip
+    ' A swaying piece is drawn rotated, where the device ignores a negative
+    ' scale's flip (CLAUDE.md), so it has a mirrored "_l" texture; a still one
+    ' is drawn at angle 0, where a negative scaleX does mirror it, saving the copy.
     uri = aq.k.IMG + "decor_" + name
-    if mirror then uri = uri + "_l"
+    if mirror and sway > 0 then uri = uri + "_l"
     key = uri + ".png"
     if aq.bm[key] = invalid then aq.bm[key] = aqRegion(key)
     r = aq.bm[key]
@@ -238,7 +240,9 @@ function aqDecor(aq as object, name as string, cx as float, baseY as float, scal
     w = a.w * scale
     h = a.h * scale
     ' "_near" textures are stored at half size; meta keeps the full size
-    return { r: r, cx: cx, baseY: baseY, w: w, h: h, sx: w / r.GetWidth(), sy: h / r.GetHeight(), pu: r.GetWidth() / 2, pv: r.GetHeight(), sway: sway * 57.29578, perMs: perMs, perInv: 1 / perMs, ph: ph }
+    sx = w / r.GetWidth()
+    if mirror and sway <= 0 then sx = -sx
+    return { r: r, cx: cx, baseY: baseY, w: w, h: h, sx: sx, sy: h / r.GetHeight(), pu: r.GetWidth() / 2, pv: r.GetHeight(), sway: sway * 57.29578, perMs: perMs, perInv: 1 / perMs, ph: ph }
 end function
 
 sub aqDrawDecor(screen as object, list as object, ox as float, ms as dynamic)
@@ -255,7 +259,9 @@ sub aqDrawDecorOne(screen as object, d as object, ox as float, ms as dynamic)
             rot = d.sway * -Cos(6.2831853 * u)
             aqDrawPivot(screen, d.r, x, d.baseY, d.pu, d.pv, rot, d.sx, d.sy, 0)
         else
-            screen.DrawScaledObject(Int(x - d.w / 2), Int(d.baseY - d.h), d.sx, d.sy, d.r)
+            ' a mirrored one (sx < 0) extends left of where it's drawn
+            if d.sx < 0 then x = x + d.w / 2 else x = x - d.w / 2
+            screen.DrawScaledObject(Int(x), Int(d.baseY - d.h), d.sx, d.sy, d.r)
         end if
     end if
 end sub
@@ -319,14 +325,15 @@ sub aqBuildMid(aq as object)
     ' its top at y 840.
     aq.caustics = [{ a: aqRgbaAlpha(0.12), perMs: 18000, perInv: 1 / 18000, dir: 1, ph: Rnd(0) }, { a: aqRgbaAlpha(0.10), perMs: 29000, perInv: 1 / 29000, dir: -1, ph: Rnd(0) }]
 
-    ' Fish in front of everything in this layer, including the bottom dwellers.
+    ' Fish in front of everything in this layer. (The corydoras and the pleco,
+    ' bottom dwellers barely noticed on screen, were dropped; their ~11 MB went
+    ' to the clown loach's 12 frames and mirrored sheet. Their sources stay in
+    ' aquarium/ to bring them back.)
     front = aq.midFront
     aqAddSchool(aq, front, "clown_loach", 4, 640, 900, [300, 1200], [5, 12])
-    aqAddSchool(aq, front, "corydoras", 5, 915, 965, [200, 900], [8, 20])
     aqAddFish(aq, front, "angelfish", 180, 700)
     aqAddFish(aq, front, "betta", 150, 600)
     aqAddFish(aq, front, "guppy", 150, 650)
-    aqAddFish(aq, front, "pleco", 935, 965)
 end sub
 
 sub aqDrawMidScenery(aq as object, screen as object, ox as float, ms as dynamic)
@@ -372,9 +379,11 @@ sub aqDrawMidScenery(aq as object, screen as object, ox as float, ms as dynamic)
         u = (ms mod c.perMs) * c.perInv + c.ph
         off = (u - Int(u)) * tile
         if c.dir > 0 then off = -off else off = off - tile
-        x = (Int(-ox / tile) - 1) * tile
+        ' off is within a tile left of 0, so the first tile that can reach
+        ' the screen is the one at or left of its edge
+        x = Int(-ox / tile) * tile
         while x < aq.midW + tile and x + ox + off < 1920
-            screen.DrawObject(Int(ox + x + off), 840, ca, c.a)
+            if x + ox + off + tile > 0 then screen.DrawObject(Int(ox + x + off), 840, ca, c.a)
             x = x + tile
         end while
     end for
@@ -383,11 +392,10 @@ end sub
 ' Species given a whole mirrored copy of their sheet at load (aqSheet): the
 ' small, fast-beating ones in numbers, whose per-fish mirror cells would be
 ' re-made several times a frame. Texture memory decides the list (see
-' CLAUDE.md): these three cost ~7.3 MB; with the 16-frame angelfish/discus
-' (and 12-frame betta) sheets 8.9 MB of the 120 MB pool is left (measured), too little
-' to add clown_loach (+7.1 MB).
+' CLAUDE.md): with the four clown loaches (the biggest mirror-copy load,
+' 12 frames each) about 12 MB.
 function aqPreMirrored() as object
-    return ["neon_tetra", "guppy", "corydoras"]
+    return ["neon_tetra", "guppy", "clown_loach"]
 end function
 
 ' ---------------------------------------------------------------- foreground
@@ -450,7 +458,10 @@ end sub
 sub aqDraw(aq as object, screen as object, ms as dynamic)
     cam = aqCam(aq, ms)
     ' per-fish mirror copies allowed this frame (aqMirrored): the same per
-    ' second at 30 fps as at 60, or the blended swim frames go stale there
+    ' second at 30 fps as at 60, or the blended swim frames go stale there.
+    ' The near fish, drawn last but the most visible, get one more on top, so
+    ' the far and mid ones can't use up their budget (holding one of the three
+    ' back for them starved the others: up to 21 skips/s, measured).
     if aq.half then aq.mirLeft = 6 else aq.mirLeft = 3
 
     ' the background tiles cover the whole screen at every pan position, so
@@ -475,6 +486,7 @@ sub aqDraw(aq as object, screen as object, ms as dynamic)
     aqLap(aq, "fishMid")
 
     ox = -cam * aq.nearFish.p
+    if aq.half then aq.mirLeft = aq.mirLeft + 2 else aq.mirLeft = aq.mirLeft + 1
     aqDrawFish(aq, screen, aq.nearFish, ox)
     aqLap(aq, "fishNear")
     aqDrawDecor(screen, aq.nearDecor, ox, ms)

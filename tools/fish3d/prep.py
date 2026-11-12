@@ -105,6 +105,59 @@ if spec is not None:
         (bx, by), (tx, ty), pw = p["base"], p["tip"], p["width"]
         L = float(np.hypot(tx - bx, ty - by))
         ang = np.degrees(np.arctan2(ty - by, tx - bx))
+        if p.get("cut"):
+            # an opaque, coloured pectoral (clown loach): cut out of the photo along
+            # base->tip in a fan, and the photo under it filled from around it, so
+            # the fin doesn't show twice when it sculls away from where it was painted
+            pw2, L2 = int(round(pw)), int(round(L))
+            u = np.linspace(0, 1, L2)[None, :]
+            v = np.linspace(-1, 1, pw2)[:, None]
+            half = 0.35 + 0.65 * np.sqrt(np.clip(u, 0, 1))
+            inside = np.clip((half - np.abs(v)) * pw2 / 4, 0, 1) * np.clip((1 - u) * L2 / 6, 0, 1)
+            big = canvas.rotate(ang, center=(pad + bx, pad + by), resample=Image.BICUBIC)
+            box = (round(pad + bx), round(pad + by - pw2 / 2), round(pad + bx) + L2, round(pad + by - pw2 / 2) + pw2)
+            st = np.asarray(big.crop(box)).astype(float)
+            # the fin itself, by its colour (red: green well under red; its pale ray
+            # tips: bright with blue near red), within a generous fan around it --
+            # the fan alone took in orange body and missed the fin's lower edge
+            r_, g_, b_ = st[..., 0], st[..., 1], st[..., 2]
+            finc = ((g_ < 0.5 * r_) & (r_ > 120)) | ((b_ > 0.7 * r_) & (r_ > 170) & (g_ > 0.7 * r_))
+            wide = np.clip((half * 1.5 - np.abs(v)) * pw2 / 4, 0, 1) > 0
+            finc = np.asarray(Image.fromarray(((finc & wide) * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(3)).filter(ImageFilter.GaussianBlur(1))).astype(float) / 255
+            st[..., 3] *= finc * np.clip(u / 0.04, 0, 1)
+            Image.fromarray(st.astype(np.uint8), "RGBA").save(f"{out}/pect.png")
+            # where the fin was painted: the same mask, turned back onto the photo
+            m = Image.new("L", canvas.size)
+            m.paste(Image.fromarray((finc * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(5)), box[:2])
+            m = np.asarray(m.rotate(-ang, center=(pad + bx, pad + by), resample=Image.BILINEAR)).astype(float) / 255
+            ca = np.asarray(canvas).astype(float)
+            painted = (m > 0.25) & (ca[..., 3] > 128)
+            # on and just around the body the patch takes the belly's colour; the
+            # painted fin sticking out past the belly goes
+            nearb = np.asarray(Image.fromarray((bodym * 255).astype(np.uint8)).filter(ImageFilter.MaxFilter(17))) > 0
+            hole = painted & nearb
+            # filled from the body around it, leaving out the black stripe and any
+            # fin red, so the patch is the belly's own colour; the nearest radius
+            # that finds some, so no part of the hole is left without colour
+            r0, g0, b0 = ca[..., 0], ca[..., 1], ca[..., 2]
+            dark = (r0 + g0 + b0) < 180
+            red = (g0 < 0.5 * r0) & (r0 > 120)
+            keep = (~painted & ~dark & ~red & (ca[..., 3] > 200)).astype(float)
+            fill = np.zeros(ca.shape[:2] + (3,)); got = np.zeros(ca.shape[:2], bool)
+            for rad in (6, 12, 24, 48):
+                wsum = blur(keep, rad)
+                f_ = np.dstack([blur(ca[..., c] * keep, rad) for c in range(3)]) / np.maximum(wsum, 1e-6)[..., None]
+                ok = (wsum > 0.05) & ~got
+                fill[ok] = f_[ok]; got |= ok
+            ca[..., :3] = np.where(hole[..., None], fill, ca[..., :3])
+            ca[..., 3] = np.where(painted & ~nearb, 0, ca[..., 3])
+            canvas = Image.fromarray(np.clip(ca, 0, 255).astype(np.uint8), "RGBA")
+            pj = {"base": [(pad + bx) / cw, (pad + by) / ch], "len": L / cw, "width": pw / cw, "angle": ang}
+    if "pectoral" in spec and not spec["pectoral"].get("cut"):
+        p = spec["pectoral"]
+        (bx, by), (tx, ty), pw = p["base"], p["tip"], p["width"]
+        L = float(np.hypot(tx - bx, ty - by))
+        ang = np.degrees(np.arctan2(ty - by, tx - bx))
         # drawn rather than cut out: under it the photo shows the body, which would move
         # with the fin. Like a real pectoral: a narrow base fanning out to a rounded
         # edge, a nearly clear membrane carrying fine darker rays, tinted like the
@@ -123,7 +176,7 @@ if spec is not None:
         s[..., 3] = 255 * inside * (0.15 + 0.25 * rays) * np.clip(u / 0.08, 0, 1)
         Image.fromarray(s.astype(np.uint8), "RGBA").save(f"{out}/pect.png")
         pj = {"base": [(pad + bx) / cw, (pad + by) / ch], "len": L / cw, "width": pw / cw, "angle": ang}
-    elif os.path.exists(f"{out}/pect.png"):
+    if "pectoral" not in spec and os.path.exists(f"{out}/pect.png"):
         os.remove(f"{out}/pect.png")
     ex, ey, er = spec.get("eye", [0, 0, 0])
     pj["eye"] = [(pad + ex) / cw, (pad + ey) / ch, er / cw]

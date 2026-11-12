@@ -1,5 +1,5 @@
 {
- "_doc": "Per species: the body outline (everything outside it is fin) and the pectoral fin, in pixels of the cropped raw image scaled to 1024 wide; head to the right. prep.py turns them into fins.png. caudal: [x, y0, y1], fin left of x between rows y0 and y1 is tail fin; above / below the body otherwise it is dorsal / anal (and pelvic). eye: [x, y, r], the eye, raised off the head as a dome so it shows from the front. caudalBlur: how far (px) the tail-fin motion blends into the fins beside it (default 14); long fins need more. pectoral is optional (the pleco's are opaque, spotted and part of the photo).",
+ "_doc": "Per species: the body outline (everything outside it is fin) and the pectoral fin, in pixels of the cropped raw image scaled to 1024 wide; head to the right. prep.py turns them into fins.png. caudal: [x, y0, y1], fin left of x between rows y0 and y1 is tail fin; above / below the body otherwise it is dorsal / anal (and pelvic). eye: [x, y, r], the eye, raised off the head as a dome so it shows from the front. caudalBlur: how far (px) the tail-fin motion blends into the fins beside it (default 14); long fins need more. pectoral is optional (the pleco's are opaque, spotted and part of the photo). pectoral.cut: an opaque coloured pectoral, cut from the photo (the photo under it filled in) instead of drawn clear.",
  "angelfish": {
   "body": [
    [
@@ -517,14 +517,15 @@
   "caudalBlur": 20,
   "pectoral": {
    "base": [
-    790,
+    772,
     292
    ],
    "tip": [
-    660,
-    332
+    640,
+    334
    ],
-   "width": 50
+   "width": 60,
+   "cut": true
   },
   "eye": [
    893,

@@ -7,7 +7,8 @@ its own, still with a 2 px transparent gutter; pivots[r] records where the cell
 centre (the fish's origin, the engine's pivot) sits in row r's crop. A head-on row is far narrower than a
 profile one, so this saves about a third of the texture memory while every
 drawn pixel stays identical. rows[r] = [w, h] is row r's cell size; the cells
-are shelf-packed and cells[r * F + f] = [page, x, y] is where each one is.
+are packed and cells[r * F + f] = [page, x, y, w, h, ox, oy] is where each one
+is, its size, and where it sits in its row's box (each cell is cropped on its own).
 The scale comes from the right-profile frames alone, so the side view is
 SCALE x `length` px long; the head-on views are narrower and would shrink it.
 Each view's drawn width (mean over its frames, in cell px) goes in "widths": the
@@ -96,47 +97,78 @@ for im in ims:
 # each side independently; the pivot (the cell centre) is recorded per row, as it
 # is no longer the middle of the crop. Symmetric crops kept as much blank on the
 # short side as the long one needed (~11 MB over the sheets)
-rows, pivots = [], []
+rows, pivots, cboxes = [], [], []
+for c in cells:
+    # texels under alpha 8 (3 %) are invisible: the resampling's faint fringe
+    b = c.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox() or (0, 0, 1, 1)
+    cboxes.append((max(0, b[0] - GUTTER), max(0, b[1] - GUTTER), min(cw, b[2] + GUTTER), min(ch, b[3] + GUTTER)))
 for r in range(Y):
-    x0, y0, x1, y1 = cw, ch, 0, 0
-    for c in cells[r * F:(r + 1) * F]:
-        # texels under alpha 8 (3 %) are invisible: the resampling's faint fringe
-        b = c.getchannel("A").point(lambda v: 255 if v > 8 else 0).getbbox()
-        if b:
-            x0, y0, x1, y1 = min(x0, b[0]), min(y0, b[1]), max(x1, b[2]), max(y1, b[3])
-    x0, y0 = max(0, x0 - GUTTER), max(0, y0 - GUTTER)
-    x1, y1 = min(cw, x1 + GUTTER), min(ch, y1 + GUTTER)
+    bs = cboxes[r * F:(r + 1) * F]
+    x0, y0 = min(b[0] for b in bs), min(b[1] for b in bs)
+    x1, y1 = max(b[2] for b in bs), max(b[3] for b in bs)
     rows.append((x0, y0, x1 - x0, y1 - y0))
     pivots.append([round(cw / 2 - x0, 2), round(ch / 2 - y0, 2)])
-# Shelf-pack every cell (tallest first) into pages PAGE_W wide, each under
-# MAX_MB decoded: rows differ a lot in width, so stacking whole rows would pad
-# the narrow head-on rows out to the profile width and save nothing.
-order = sorted(range(Y * F), key=lambda i: (-rows[i // F][3], -rows[i // F][2], i))
+# Each cell is then cropped to its own extent too (a swim frame can be much
+# narrower than its row's widest; ~7 MB over the sheets): off = where in the
+# row's box. Cells are packed MaxRects (bottom-left: lowest top edge first) onto pages
+# PAGE_W wide and under MAX_MB decoded; shelves left ~7 % of the pages empty.
+HMAX = int(MAX_MB * 1e6 / (PAGE_W * 4))
+def sz(i):
+    b = cboxes[i]
+    return b[2] - b[0], b[3] - b[1]
+def fits(fr, w, h):
+    return fr[2] >= w and fr[3] >= h
+def place_in(free, w, h):
+    best = None
+    for fr in free:
+        if fits(fr, w, h):
+            score = (fr[1] + h, fr[0])
+            if best is None or score < best[0]:
+                best = (score, fr)
+    if best is None:
+        return None
+    x, y = best[1][0], best[1][1]
+    out = []
+    for fr in free:   # split every free rect the placed one overlaps
+        if x >= fr[0] + fr[2] or x + w <= fr[0] or y >= fr[1] + fr[3] or y + h <= fr[1]:
+            out.append(fr); continue
+        if x > fr[0]: out.append((fr[0], fr[1], x - fr[0], fr[3]))
+        if x + w < fr[0] + fr[2]: out.append((x + w, fr[1], fr[0] + fr[2] - x - w, fr[3]))
+        if y > fr[1]: out.append((fr[0], fr[1], fr[2], y - fr[1]))
+        if y + h < fr[1] + fr[3]: out.append((fr[0], y + h, fr[2], fr[1] + fr[3] - y - h))
+    free[:] = [a for a in out if not any(a is not b and b[0] <= a[0] and b[1] <= a[1] and
+               b[0] + b[2] >= a[0] + a[2] and b[1] + b[3] >= a[1] + a[3] for b in out)]
+    return x, y
+order = sorted(range(Y * F), key=lambda i: (-sz(i)[1], -sz(i)[0], i))
 place = [None] * (Y * F)
-pages = [[]]          # per page: list of (cell index, x, y)
-sx = sy = shelf = 0
-for i in order:
-    w, h = rows[i // F][2], rows[i // F][3]
-    if sx + w > PAGE_W:
-        sx, sy, shelf = 0, sy + shelf, 0
-    if (sy + max(shelf, h)) * PAGE_W * 4 / 1e6 > MAX_MB:
-        pages.append([])
-        sx = sy = shelf = 0
-    pages[-1].append((i, sx, sy))
-    place[i] = [len(pages) - 1, sx, sy]
-    sx += w
-    shelf = max(shelf, h)
+pages = []            # per page: list of (cell index, x, y)
+todo = order
+while todo:
+    free, items, left = [(0, 0, PAGE_W, HMAX)], [], []
+    for i in todo:
+        w, h = sz(i)
+        at = place_in(free, w, h)
+        if at is None:
+            left.append(i)
+        else:
+            items.append((i, at[0], at[1]))
+    if not items:
+        sys.exit("a cell doesn't fit on a page")
+    for i, x, y in items:
+        b, r = cboxes[i], rows[i // F]
+        place[i] = [len(pages), x, y, b[2] - b[0], b[3] - b[1], b[0] - r[0], b[1] - r[1]]
+    pages.append(items)
+    todo = left
 base = png[:-4]
 for old in glob.glob(base + "_[0-9]*.png"):
     os.remove(old)
 total = 0
 for k, items in enumerate(pages):
-    pw = max(x + rows[i // F][2] for i, x, y in items)
-    ph = max(y + rows[i // F][3] for i, x, y in items)
+    pw = max(x + sz(i)[0] for i, x, y in items)
+    ph = max(y + sz(i)[1] for i, x, y in items)
     sheet = Image.new("RGBA", (pw, ph))
     for i, x, y in items:
-        mx, my, w, h = rows[i // F]
-        sheet.paste(cells[i].crop((mx, my, mx + w, my + h)), (x, y))
+        sheet.paste(cells[i].crop(cboxes[i]), (x, y))
     name = png if k == 0 else f"{base}_{k}.png"
     sheet.save(name, optimize=True)
     pmb = pw * ph * 4 / 1e6
