@@ -1,9 +1,9 @@
 ' Screensaver entry point: the Roku calls this (not Main) when Aquarium is the
-' chosen screensaver and the device has been idle. The NVR app's Main also
-' calls it for launch/dev?aquarium=1 (see main.brs).
+' chosen screensaver and the device has been idle (or on Settings → Theme →
+' Screensavers → Preview). The package has no Main (Roku OS 16 requires that).
 '
 ' The engine is the 2D API (source/aq_*.brs): one double-buffered roScreen,
-' every frame drawn by this loop, fish moving in 3D (aquarium/DESIGN-3D.md).
+' every frame drawn by this loop, fish moving in 3D (DESIGN-3D.md).
 '
 ' Each frame: draw, advance the fish for the next frame while the GPU works
 ' through the queued draws (the simulation overlaps the GPU's fill time
@@ -101,7 +101,7 @@ sub RunScreenSaver()
         lastSwap = swapAt
 
         ' dev aid: frame rate (and with aqProfile() section times) on the debug
-        ' console: port 8087 as a screensaver, 8085 when started through Main
+        ' console: port 8087 (the screensaver's own context)
         frames = frames + 1
         reportLeft = reportLeft - stepMs
         if reportLeft <= 0

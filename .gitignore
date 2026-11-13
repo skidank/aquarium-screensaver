@@ -1,23 +1,19 @@
 .DS_Store
 
 # Build / sideload artifacts
-out/
-dist/
+build/
 *.zip
 
-# Secrets — NEVER commit a real token, device IP, or sideload password
+# Secrets — NEVER commit a device IP or sideload password
 .env
 *.env
-secrets.json
-rokudeploy.json
 
-# Aquarium pipeline (aquarium/): render work dirs, emulator, node deps, scratch
-aquarium/build/
-aquarium/tools/fish3d/node_modules/
-aquarium/tools/fish3d/tex.png
-aquarium/tools/fish3d/thick.png
-aquarium/tools/fish3d/fins.png
-aquarium/tools/fish3d/pect.png
-aquarium/tools/fish3d/pect.json
-aquarium/assets/raw/panorama_step*.png
+# Pipeline scratch: render work files, node deps
+tools/fish3d/node_modules/
+tools/fish3d/tex.png
+tools/fish3d/thick.png
+tools/fish3d/fins.png
+tools/fish3d/pect.png
+tools/fish3d/pect.json
+assets/raw/panorama_step*.png
 __pycache__/

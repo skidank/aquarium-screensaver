@@ -1,6 +1,6 @@
-# Aquarium screensaver — its own sideload package (`make package` in aquarium/).
+# Aquarium screensaver — its own sideload package (`make package`).
 # Roku OS 16 lists a sideloaded screensaver only when the package is nothing but a
-# screensaver: no title=, no Main(), so it can't share the NVR channel's package
+# screensaver: no title=, no Main(), so it can't share a package with an app
 # (and a Roku holds one sideloaded package at a time).
 screensaver_title=Aquarium
 

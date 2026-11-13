@@ -7,7 +7,7 @@ import json, os
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 
-ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
+ROOT = os.path.join(os.path.dirname(__file__), "..")
 IMG = os.path.join(ROOT, "images", "aquarium")
 meta = json.load(open(os.path.join(IMG, "assets.json")))
 

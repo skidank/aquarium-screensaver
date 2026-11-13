@@ -1,6 +1,6 @@
-' Small maths helpers for the Aquarium screensaver (aq_*.brs). Every source/
-' file compiles into the NVR app's scope too, so everything here is prefixed
-' "aq" to stay clear of main.brs.
+' Small maths helpers for the Aquarium screensaver (aq_*.brs). Everything is
+' prefixed "aq" (a habit from when this shared one scope with the NVR app's
+' main.brs; kept so the code can be dropped into another channel safely).
 
 ' Angle of (x, y) in radians, -pi..pi (BrightScript has only Atn).
 function aqAtan2(y as float, x as float) as float

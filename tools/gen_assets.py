@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Generate raw art via the OpenAI image API. Skips files that already exist.
 
-Usage: aquarium/tools/gen_assets.py [name ...]   (no names = everything)
+Usage: tools/gen_assets.py [name ...]   (no names = everything)
 """
 import base64, json, os, sys, urllib.request
 from concurrent.futures import ThreadPoolExecutor

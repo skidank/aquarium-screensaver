@@ -1,4 +1,4 @@
-# The Aquarium screensaver's asset pipeline and preview. Run from aquarium/.
+# The Aquarium screensaver's asset pipeline and preview. Run from the repo root.
 # Its outputs (images/aquarium/) are committed; the channel itself needs no build.
 #
 #   make images     rebuild images/aquarium/ from assets/raw and assets/sheets
@@ -13,7 +13,7 @@
 # The Python tools need Pillow and numpy; if the default python3 lacks them (a
 # Homebrew upgrade drops its packages), pass PYTHON=python3.14 or install them.
 
-REPO := ..
+REPO := .
 PYTHON ?= python3
 export PYTHON
 
@@ -105,7 +105,7 @@ icon:
 PACKAGE := build/package
 package:
 	@rm -rf $(PACKAGE) && mkdir -p $(PACKAGE)/source $(PACKAGE)/images
-	cp manifest.screensaver $(PACKAGE)/manifest
+	cp manifest $(PACKAGE)/manifest
 	cp $(REPO)/source/screensaver.brs $(REPO)/source/aq_*.brs $(PACKAGE)/source/
 	cp -R $(REPO)/images/aquarium $(PACKAGE)/images/
 	rm -f build/aquarium-screensaver.zip && cd $(PACKAGE) && zip -qr ../aquarium-screensaver.zip . -x '*.DS_Store'
@@ -113,7 +113,7 @@ package:
 
 # The Roku's address is never committed: pass ROKU=<ip>. The dev-installer
 # password (user rokudev) is read from ~/.roku.pwd. Installs over the existing
-# package: deleting it wipes the screensaver selection (and the NVR registry).
+# package: deleting it wipes the screensaver selection.
 install: package
 	@: "$${ROKU:?pass ROKU=<ip>}"
 	@curl -s --digest -u rokudev:"$$(cat ~/.roku.pwd)" -F mysubmit=Install \

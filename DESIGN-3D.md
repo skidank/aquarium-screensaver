@@ -1,7 +1,7 @@
 # DESIGN-3D — realistic 3D fish motion for the Aquarium screensaver
 
 Status: **implemented** (engine in `source/aq_*.brs`, pipeline in
-`aquarium/tools/fish3d/`); CLAUDE.md "Aquarium screensaver" is the current
+`tools/fish3d/`); CLAUDE.md "Aquarium screensaver" is the current
 summary. Deviations from this design, all found on the device or the emulator:
 
 - Views: 13 views over −90..90° (not 12 over 360° every 30°), crowded toward
@@ -95,7 +95,7 @@ Guppy
   dorsal waves like a flag; the pectorals beat fast.
 
 The original design follows. Two workstreams built it in parallel:
-**A** = sprite render/pack pipeline (`aquarium/tools/fish3d/`, `build_images.py`),
+**A** = sprite render/pack pipeline (`tools/fish3d/`, `build_images.py`),
 **B** = the BrightScript motion/draw engine (`source/`). Section 2 is the contract
 between them; neither needs to wait for the other.
 
@@ -266,8 +266,8 @@ the engine ignores it.
 
 ## 3. Workstream A — render & pack
 
-Files: `aquarium/tools/fish3d/render.mjs`, `pack.py`, `build.sh`,
-`aquarium/Makefile` (SHEETS line), `aquarium/tools/build_images.py` (no change
+Files: `tools/fish3d/render.mjs`, `pack.py`, `build.sh`,
+`Makefile` (SHEETS line), `tools/build_images.py` (no change
 needed unless noted). `index.html` is reused as-is except for one fix.
 
 ### 3.1 Render plan (`render.mjs`)
@@ -625,7 +625,7 @@ bench page hides runtime errors, which cost me two runs). Worth copying
    `RunScreenSaver()`.
 4. **Docs:** CLAUDE.md "Aquarium screensaver" (Draw2D, no SceneGraph, 8087
    console, the rgba/scale-mode rules, texture number from `r2d2_bitmaps`),
-   README layout tree, `aquarium/Makefile` comment.
+   README layout tree, `Makefile` comment.
 5. Tune species `yawRate`/`maxPitch`/`DEPTH_K` on the device.
 
 ---

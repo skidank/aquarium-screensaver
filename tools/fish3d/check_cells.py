@@ -11,7 +11,7 @@ import numpy as np
 from PIL import Image
 
 OLD = sys.argv[1]
-NEW = sys.argv[2] if len(sys.argv) > 2 else "../../../images/aquarium"
+NEW = sys.argv[2] if len(sys.argv) > 2 else "../../images/aquarium"
 
 def pages(d, name, n):
     return [np.array(Image.open(f"{d}/sheet_{name}{'' if i == 0 else '_%d' % i}.png").convert("RGBA")) for i in range(n)]

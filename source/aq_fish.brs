@@ -82,7 +82,7 @@ end function
 ' (older sheets, cropped about the centre, have none: the middle), and they are
 ' shelf-packed onto one or
 ' more pages (sheet_<name>.png, sheet_<name>_1.png, ...) at cells[i] = [page,
-' x, y]; aquarium/tools/fish3d/pack.py makes them. Each region scales
+' x, y]; tools/fish3d/pack.py makes them. Each region scales
 ' bilinearly. Returns invalid if a page can't be loaded (texture memory short):
 ' that species is then left out rather than crashing the screensaver.
 ' Where the fish's origin is in a cell as drawn: a sheet cell (kind 0) is

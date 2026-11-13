@@ -10,7 +10,7 @@ from PIL import Image, ImageFilter
 
 ROOT = os.path.join(os.path.dirname(__file__), "..")
 RAW = os.path.join(ROOT, "assets", "raw")
-OUT = os.path.join(ROOT, "..", "images", "aquarium")
+OUT = os.path.join(ROOT, "images", "aquarium")
 
 # name: (length px at full scale, tail fraction of length)
 FISH = {
@@ -282,7 +282,7 @@ def vignette():
     Image.fromarray(img, "RGBA").save(os.path.join(OUT, "vignette.png"))
 
 def sheets(meta):
-    """3D sprite sheets made by aquarium/tools/fish3d/build.sh, which writes each sheet
+    """3D sprite sheets made by tools/fish3d/build.sh, which writes each sheet
     straight to images/aquarium/sheet_<name>.png; they replace the flat body+tail."""
     meta["sheets"] = {}
     for js in sorted(glob.glob(os.path.join(ROOT, "assets", "sheets", "*.json"))):
