@@ -6,13 +6,21 @@
 #   make preview    run the screensaver alone in the brs-engine browser emulator
 #   make icon       the screensaver's channel art (images/aquarium/icon_focus_*.png)
 #   make package    build/aquarium-screensaver.zip: the screensaver alone, to sideload
+#   make bench      headless emulator run: fps, frame gaps, errors, a screenshot
+#   make install    package, then install it over the one on the Roku (ROKU=<ip>)
+#   make watch      wait for the screensaver on the Roku; log fps, memory, skips (ROKU=<ip>)
+#
+# The Python tools need Pillow and numpy; if the default python3 lacks them (a
+# Homebrew upgrade drops its packages), pass PYTHON=python3.14 or install them.
 
 REPO := ..
+PYTHON ?= python3
+export PYTHON
 
-.PHONY: images sheets preview icon package
+.PHONY: images sheets preview icon package bench install watch
 
 images:
-	python3 tools/build_images.py
+	$(PYTHON) tools/build_images.py
 
 # 3D sprite sheets: name, side-view length px, thickness, body-wave amplitude, swim-cycle
 # frames per yaw view (the views of VIEWS, -90..90 degrees; the engine mirrors the
@@ -51,7 +59,7 @@ SHEETS := discus:200:0.07:0.02:16:$(DISCUS_MOTION):1.0 neon_tetra:80:0.09:0.11:8
 
 sheets:
 	@for s in $(SHEETS); do set -- $$(echo $$s | tr : ' '); VIEWS=$(VIEWS) tools/fish3d/build.sh $$1 $$2 $$3 $$4 $$5 "$$6" $$7 || exit 1; done
-	python3 tools/build_images.py
+	$(PYTHON) tools/build_images.py
 
 # Not a perfect Roku, but close. The preview package is just the screensaver,
 # launched from a stub Main.
@@ -68,18 +76,29 @@ $(EMU)/brs.api.js:
 	cp $(EMU)/pkg/brs-scenegraph-$(SG_VERSION)/package/lib/brs-sg.js $(EMU)/
 	cp $(EMU)/pkg/brs-scenegraph-$(SG_VERSION)/package/assets/common.zip $(EMU)/assets/
 
-preview: $(EMU)/brs.api.js
+$(EMU)/aquarium.zip: FORCE $(EMU)/brs.api.js
 	@rm -rf $(PREVIEW) && mkdir -p $(PREVIEW)/source $(PREVIEW)/images
 	cp $(REPO)/manifest $(PREVIEW)/
 	cp $(REPO)/source/screensaver.brs $(REPO)/source/aq_*.brs $(PREVIEW)/source/
 	printf 'sub Main()\n    RunScreenSaver()\nend sub\n' > $(PREVIEW)/source/main.brs
 	cp -R $(REPO)/images/aquarium $(PREVIEW)/images/
 	rm -f $(EMU)/aquarium.zip && cd $(PREVIEW) && zip -qr ../../$(EMU)/aquarium.zip . -x '*.DS_Store'
+FORCE:
+
+preview: $(EMU)/aquarium.zip
 	cp tools/emulator/index.html $(EMU)/
-	cd $(EMU) && python3 ../../tools/emulator/serve.py
+	cd $(EMU) && $(PYTHON) ../../tools/emulator/serve.py
+
+# 25 s measured after 5 s warm-up; passes with no errors (compare fps with main's).
+# Needs Chrome and tools/fish3d's npm install (Playwright).
+bench: $(EMU)/aquarium.zip
+	cp tools/emulator/bench.html $(EMU)/
+	@cd $(EMU) && { $(PYTHON) ../../tools/emulator/serve.py 8766 >/dev/null 2>&1 & echo $$! > serve.pid; }
+	@sleep 1; node tools/emulator/bench.mjs 8766 5 25 build aquarium.zip; s=$$?; \
+	  kill $$(cat $(EMU)/serve.pid); echo "screenshot: build/aquarium_zip.png"; exit $$s
 
 icon:
-	python3 tools/make_icon.py
+	$(PYTHON) tools/make_icon.py
 
 # The screensaver on its own (Roku OS 16 lists a sideloaded screensaver only from a
 # screensaver-only package): its manifest, the screensaver source, its textures.
@@ -91,3 +110,15 @@ package:
 	cp -R $(REPO)/images/aquarium $(PACKAGE)/images/
 	rm -f build/aquarium-screensaver.zip && cd $(PACKAGE) && zip -qr ../aquarium-screensaver.zip . -x '*.DS_Store'
 	@ls -l build/aquarium-screensaver.zip
+
+# The Roku's address is never committed: pass ROKU=<ip>. The dev-installer
+# password (user rokudev) is read from ~/.roku.pwd. Installs over the existing
+# package: deleting it wipes the screensaver selection (and the NVR registry).
+install: package
+	@: "$${ROKU:?pass ROKU=<ip>}"
+	@curl -s --digest -u rokudev:"$$(cat ~/.roku.pwd)" -F mysubmit=Install \
+	  -F archive=@build/aquarium-screensaver.zip "http://$(ROKU)/plugin_install" \
+	  | grep -o "Install Success\|Identical\|Failure[^<]*" | head -1
+
+watch:
+	ROKU=$(ROKU) tools/device/watch.sh $(SECS)

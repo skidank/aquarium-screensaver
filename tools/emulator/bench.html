@@ -1,0 +1,61 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Aquarium Bench</title>
+<style>html,body{margin:0;background:#000;color:#9ab;font:13px system-ui}#display{width:960px;height:540px;display:block}#player{display:none}</style>
+</head>
+<body>
+<canvas id="display" width="1920" height="1080"></canvas>
+<video id="player"></video>
+<div id="status">loading…</div>
+<script>
+  // Count frames painted onto #display (brs.api.js blits the worker's frame there with drawImage).
+  window.frames = 0;
+  window.frameTimes = [];
+  const origDraw = CanvasRenderingContext2D.prototype.drawImage;
+  CanvasRenderingContext2D.prototype.drawImage = function (...a) {
+    if (this.canvas && this.canvas.id === "display") { window.frames++; window.frameTimes.push(performance.now()); }
+    return origDraw.apply(this, a);
+  };
+</script>
+<script src="brs.api.js"></script>
+<script>
+  // bench.html?zip=aquarium.zip&warm=5&secs=20: runs the zip, waits warm s, then
+  // measures secs s and sets window.result = {fps, gapMs percentiles, errors}.
+  const q = new URLSearchParams(location.search);
+  const zipName = q.get("zip") || "aquarium.zip";
+  const warm = +(q.get("warm") || 5) * 1000;
+  const secs = +(q.get("secs") || 20) * 1000;
+  const status = document.getElementById("status");
+  window.errors = [];
+  brs.subscribe("bench", (event, data) => {
+    if (event === "error" || event === "warning") window.errors.push(`${event}: ${data}`);
+  });
+  (async () => {
+    await brs.initialize(
+      { displayMode: "1080p", extensions: new Map([["brs-scenegraph", "./brs-sg.js"]]) },
+      { debugToConsole: false, showStats: false },
+    );
+    const zip = await (await fetch(zipName, { cache: "no-store" })).arrayBuffer();
+    brs.execute(zipName, zip, { muteSound: true });
+    status.textContent = "running " + zipName;
+    await new Promise((r) => setTimeout(r, warm));
+    const f0 = window.frames, t0 = performance.now(), i0 = window.frameTimes.length;
+    await new Promise((r) => setTimeout(r, secs));
+    const f1 = window.frames, t1 = performance.now();
+    const ft = window.frameTimes.slice(i0);
+    const gaps = [];
+    for (let i = 1; i < ft.length; i++) gaps.push(ft[i] - ft[i - 1]);
+    gaps.sort((a, b) => a - b);
+    const pct = (p) => gaps.length ? +gaps[Math.min(gaps.length - 1, Math.floor(p * gaps.length))].toFixed(1) : null;
+    window.result = {
+      zip: zipName, fps: +((f1 - f0) / ((t1 - t0) / 1000)).toFixed(1),
+      gapMs: { p50: pct(0.5), p90: pct(0.9), p99: pct(0.99), max: pct(1) },
+      errors: window.errors.slice(0, 5),
+    };
+    status.textContent = JSON.stringify(window.result);
+  })().catch((e) => { window.result = { error: String(e) }; status.textContent = "failed: " + e; });
+</script>
+</body>
+</html>
