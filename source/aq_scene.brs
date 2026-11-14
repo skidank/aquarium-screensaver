@@ -66,6 +66,11 @@ function aqCreate() as object
         fr: {}
     }
     aq.prof = invalid
+    aq.demo = invalid
+    if aqDartDemo()
+        aq.demo = { kinds: ["neon_tetra", "guppy", "betta", "angelfish", "discus", "clown_loach"], i: 0, wait: 3, show: 0, label: "" }
+        aq.demo.font = CreateObject("roFontRegistry").GetDefaultFont(40, true, false)
+    end if
     if aqProfile() then aq.prof = { clock: CreateObject("roTimespan"), last: 0, ms: {} }
     for each n in ["gravel.png", "caustics_strip.png", "bubble.png", "shadow.png"]
         aq.bm[n] = aqRegion(k.IMG + n)
@@ -92,6 +97,10 @@ function aqCreate() as object
     ' (not midBack: its discus/angelfish are full size, 130-270 px)
     aq.midFront = aqGroup(aq, 1.0, 1.0, k.GRAVEL_Y + 90)
     aq.nearFish = aqGroup(aq, 1.2, 1.2, invalid)
+    aq.far.name = "far"
+    aq.midBack.name = "mid, back"
+    aq.midFront.name = "mid, front"
+    aq.nearFish.name = "near"
     aq.midW = k.SCREEN_W + k.CAM
 
     aqBuildBackground(aq)
@@ -423,6 +432,7 @@ end sub
 ' frame in three (aqSteer).
 sub aqUpdate(aq as object, ms as dynamic, dt as float)
     aqUpdateSchools(aq, dt)
+    if aq.demo <> invalid then aqDemoStep(aq, ms, dt)
     ' one shared AA, reused: a new one every frame is garbage the collector
     ' has to sweep, which shows as an occasional dropped frame on the device
     fr = aq.fr
@@ -496,6 +506,69 @@ sub aqDraw(aq as object, screen as object, ms as dynamic)
         screen.DrawScaledObject(v.x, v.y, v.sx, v.sy, v.r)
     end for
     aqLap(aq, "vignette")
+    d = aq.demo
+    if d <> invalid and d.font <> invalid and d.show > 0
+        screen.DrawText(d.label, 62, 52, &h000000C0, d.font)
+        screen.DrawText(d.label, 60, 50, &hFFFFFFFF, d.font)
+    end if
+end sub
+
+' ---------------------------------------------------------------- dart demo
+
+' A dev aid for judging the darting: when aqDartDemo() is true (make preview
+' DARTDEMO=1, or make install DARTDEMO=1), random darts are off and every few
+' seconds the next species in turn darts (schools all together): the on-screen
+' one nearest the middle, nearer layers first, named at the top left.
+function aqDartDemo() as boolean
+    return false
+end function
+
+sub aqDemoStep(aq as object, ms as dynamic, dt as float)
+    d = aq.demo
+    if d.show > 0 then d.show = d.show - dt
+    d.wait = d.wait - dt
+    if d.wait > 0 then return
+    d.wait = 0.5   ' nothing could dart: try again shortly
+    cam = aqCam(aq, ms)
+    kinds = d.kinds
+    for t = 0 to kinds.Count() - 1
+        name = kinds[(d.i + t) mod kinds.Count()]
+        best = invalid
+        bestG = invalid
+        bestD = 1e9
+        for gi = aq.groups.Count() - 1 to 0 step -1
+            g = aq.groups[gi]
+            for each f in g.fish
+                if f.name = name and f.dartT <= 0 and f.glideT <= 0 and not f.dartPend
+                    sx = f.x - cam * g.p
+                    if sx > 300 and sx < 1620 and Abs(sx - 960) < bestD
+                        best = f
+                        bestG = g
+                        bestD = Abs(sx - 960)
+                    end if
+                end if
+            end for
+            if best <> invalid then exit for
+        end for
+        ok = false
+        if best <> invalid
+            if best.school <> invalid
+                ok = aqSchoolDart(best.school)
+            else
+                ok = aqLoneDart(best)
+            end if
+        end if
+        if ok
+            label = "dart: " + name
+            if best.school <> invalid then label = label + " (school)"
+            d.label = label + ", " + bestG.name + " layer"
+            print "aquarium dart demo: " + d.label
+            d.show = 4
+            d.wait = 6
+            d.i = (d.i + t + 1) mod kinds.Count()
+            return
+        end if
+    end for
 end sub
 
 ' Dev aid: per-section frame time, printed every 5 s on the debug console when

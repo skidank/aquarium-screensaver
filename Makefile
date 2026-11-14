@@ -80,10 +80,19 @@ $(EMU)/aquarium.zip: FORCE $(EMU)/brs.api.js
 	@rm -rf $(PREVIEW) && mkdir -p $(PREVIEW)/source $(PREVIEW)/images
 	cp $(REPO)/manifest $(PREVIEW)/
 	cp $(REPO)/source/screensaver.brs $(REPO)/source/aq_*.brs $(PREVIEW)/source/
+	$(DEMO_SED) $(PREVIEW)/source/aq_scene.brs
 	printf 'sub Main()\n    RunScreenSaver()\nend sub\n' > $(PREVIEW)/source/main.brs
 	cp -R $(REPO)/images/aquarium $(PREVIEW)/images/
 	rm -f $(EMU)/aquarium.zip && cd $(PREVIEW) && zip -qr ../../$(EMU)/aquarium.zip . -x '*.DS_Store'
 FORCE:
+
+# DARTDEMO=1 (preview, bench, package, install): every species darts in turn
+# every 6 s, named on screen, instead of at random (aqDartDemo in aq_scene.brs).
+ifeq ($(DARTDEMO),1)
+DEMO_SED := perl -0pi -e 's/(function aqDartDemo\(\) as boolean\n    return )false/$${1}true/ or die "aqDartDemo not found\n"'
+else
+DEMO_SED := @:
+endif
 
 preview: $(EMU)/aquarium.zip
 	cp tools/emulator/index.html $(EMU)/
@@ -107,6 +116,7 @@ package:
 	@rm -rf $(PACKAGE) && mkdir -p $(PACKAGE)/source $(PACKAGE)/images
 	cp manifest $(PACKAGE)/manifest
 	cp $(REPO)/source/screensaver.brs $(REPO)/source/aq_*.brs $(PACKAGE)/source/
+	$(DEMO_SED) $(PACKAGE)/source/aq_scene.brs
 	cp -R $(REPO)/images/aquarium $(PACKAGE)/images/
 	rm -f build/aquarium-screensaver.zip && cd $(PACKAGE) && zip -qr ../aquarium-screensaver.zip . -x '*.DS_Store'
 	@ls -l build/aquarium-screensaver.zip

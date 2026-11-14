@@ -56,6 +56,11 @@ All fish
 - Cruising fish turn in wide arcs; hovering fish pivot gently, nearly in place.
 - Near the ends of their zone they start turning early and turn away from the
   edge, through whichever side (in depth) has room.
+- Now and then (rarely; `dart` in `aqSpecies`) a fish, or a whole school
+  together, darts: a sharp swerve a little off its heading (the one exception
+  to wide arcs), a burst with the tail thrashing, then a glide with the tail
+  still while it slows back to its pace. A school's startle runs through it
+  over a fraction of a second.
 - Fins are thin membranes, see-through where real ones are; no seam where body
   and fins (or the model's two sides) meet; eyes stand out so a fish facing the
   camera shows both.
@@ -74,12 +79,15 @@ Discus
 - Even more rigid than the angelfish; hovers and glides slowly, adjusting its
   heading in small steps; a visible tail beat when cruising.
 - Clear pectorals fan constantly, the translucent tail flutters, fin rims ripple.
+- Darts only mildly (`mild`): about 1.5x its pace, a small swerve, the tail at
+  its cruising rate.
 - Head-on: a thin oval, an eye each side.
 
 Betta
 - Body barely moves; the huge fins do the work and move slowly.
 - Fins billow like fabric: waves run outward along the rays to frilly,
   fluttering edges; the fins trail the body and flow together.
+- Darts only mildly (`mild`), as the discus does.
 
 Clown loach
 - Swims carangiform: the front of the body stays fairly straight, the rear
