@@ -237,7 +237,7 @@ function aqAddFish(aq as object, g as object, name as string, yTop as float, yBo
     ' the fastest tail beat a dart may reach (x the species rate): the live
     ' frame rate kept under ~40/s where the species allows, never below the
     ' ordinary cruising cap of 1.6 (discus and neon already run ~50/s there)
-    f.beatMax = 40 / (sp.freq * f.sh.frames)
+    f.beatMax = 40 / (sp.freq * f.sh.frames * f.beatK)
     if f.beatMax > 2.5 then f.beatMax = 2.5
     if f.beatMax < 1.6 then f.beatMax = 1.6
     ' Slow beaters (blend: betta, discus; and guppy, clown loach, whose
@@ -299,7 +299,7 @@ sub aqAddSchool(aq as object, g as object, name as string, count as integer, yTo
         members: []
         dartIn: aqDartGap(sp)
         ' the whole school's pace surges and eases together (aqUpdateSchools)
-        surge: 1, suPh: [aqRand(0, 6.28), aqRand(0, 6.28)], suW: [6.2831853 / aqRand(7, 14), 6.2831853 / aqRand(3, 6)], vary: sp.vary
+        surge: 1, suDt: 0, suPh: [aqRand(0, 6.28), aqRand(0, 6.28)], suW: [6.2831853 / aqRand(7, 14), 6.2831853 / aqRand(3, 6)], vary: sp.vary
     }
     sc.goal = [aqRand(sc.b[0], sc.b[2]), aqRand(sc.b[1], sc.b[3]), aqRand(sc.zLo, sc.zHi)]
     dir = aqRand(0, 0.1)
@@ -337,7 +337,12 @@ sub aqUpdateSchools(aq as object, dt as float)
         end if
         sc.dartIn = sc.dartIn - dt
         if sc.dartIn <= 0 then aqSchoolDart(sc)
-        aqSurge(sc, dt, 0.2, 0.08)
+        ' the pace surge, about every 50 ms (it changes over seconds)
+        sc.suDt = sc.suDt + dt
+        if sc.suDt >= 0.05
+            aqSurge(sc, sc.suDt, 0.2, 0.08)
+            sc.suDt = 0
+        end if
     end for
 end sub
 
@@ -362,6 +367,12 @@ end sub
 function aqDartGap(c as object) as float
     if aqDartDemo() then return 1e9   ' the demo picks every dart itself
     return c.dart[0] * aqRand(0.4, 1.6)
+end function
+
+' A refused dart (no room, a milling school) tries again this soon.
+function aqDartRetry() as float
+    if aqDartDemo() then return 1e9
+    return aqRand(3, 8)
 end function
 
 ' Which way to dart from heading yaw0: swerved off it to whichever side leaves
@@ -421,6 +432,12 @@ sub aqDart(f as object, yaw as float)
     ' still shows as a burst
     f.vT = c.dart[1] * f.s
     if f.vT < f.v * 1.5 then f.vT = f.v * 1.5
+    ' head for it now (aqSteer only runs one frame in three)
+    f.yawWant = yaw
+    p = aqAtan2(f.y - f.ty, d)
+    if p > c.maxPitch then p = c.maxPitch
+    if p < -c.maxPitch then p = -c.maxPitch
+    f.pitchWant = p
     f.dartT = c.dart[2]
     f.dartEl = 0
     f.glideT = 0
@@ -428,12 +445,15 @@ sub aqDart(f as object, yaw as float)
 end sub
 
 ' A lone fish's dart, away from the edge of its band if it is near one.
+' Refused (no room, or still darting), it tries again in a few seconds, so
+' the species' mean interval holds.
 function aqLoneDart(f as object) as boolean
-    f.dartIn = aqDartGap(f.c)
+    f.dartIn = aqDartRetry()
     if f.dartT > 0 or f.glideT > 0 then return false
     yw = aqDartYaw(f.x, f.z, f.yaw, f.b, f.zLo, f.zHi, aqDartDist(f), f.c.mild)
     if yw < 0 then return false
     aqDart(f, yw)
+    f.dartIn = aqDartGap(f.c)
     return true
 end function
 
@@ -443,15 +463,14 @@ function aqSchoolDart(sc as object) as boolean
     m = sc.members
     if m.Count() = 0 then return false
     f0 = m[0]
-    sc.dartIn = aqDartGap(f0.c)
-    ' the school's mean heading (or one fish's, when it is milling about)
+    sc.dartIn = aqDartRetry()   ' if refused, try again soon
+    ' the school's mean heading
     cx = 0
     cz = 0
     for each f in m
         cx = cx + f.cy
         cz = cz + f.sy
     end for
-    yaw0 = f0.yaw
     ' a milling school (no shared heading) doesn't dart this time
     if cx * cx + cz * cz < 0.25 * m.Count() * m.Count() then return false
     yaw0 = aqAtan2(cz, cx)
@@ -463,8 +482,9 @@ function aqSchoolDart(sc as object) as boolean
     ' the band's edge), sit it out and catch up with the moved goal later
     cw = Cos(yw)
     sw = Sin(yw)
+    n = 0
     for each f in m
-        if f.cy * cw + f.sy * sw > 0.36
+        if f.cy * cw + f.sy * sw > 0.36 and f.dartT <= 0 and f.glideT <= 0
             tx = aqClamp(f.x + cw * d, f.b[0], f.b[2])
             tz = aqClamp(f.z + sw * d / 600, f.zLo, f.zHi)
             dx = tx - f.x
@@ -473,9 +493,12 @@ function aqSchoolDart(sc as object) as boolean
                 f.dartPend = true
                 f.dartWait = aqRand(0, 0.25)
                 f.dartYaw = yw
+                n = n + 1
             end if
         end if
     end for
+    if n = 0 then return false
+    sc.dartIn = aqDartGap(f0.c)
     sc.goal = [aqClamp(sc.goal[0] + Cos(yw) * d * 1.5, sc.b[0], sc.b[2]), sc.goal[1], aqClamp(sc.goal[2] + Sin(yw) * d * 1.5 / 600, sc.zLo, sc.zHi)]
     if sc.wait < 3 then sc.wait = 3
     return true
@@ -751,7 +774,7 @@ sub aqUpdateFish(f as object, fr as object, dt as float, steer as boolean, view 
         f.dartWait = f.dartWait - dt
         if f.dartWait <= 0
             f.dartPend = false
-            aqDart(f, f.dartYaw)
+            if f.dartT <= 0 and f.glideT <= 0 then aqDart(f, f.dartYaw)
         end if
     else if f.school = invalid
         f.dartIn = f.dartIn - dt
@@ -800,16 +823,16 @@ sub aqUpdateFish(f as object, fr as object, dt as float, steer as boolean, view 
         if rate < c.yawRate * c.pivot then rate = c.yawRate * c.pivot
     end if
     a = c.yawAcc * dt
-    if dart
+    if dart and not c.mild
         ' a startled fish swerves sharply (and, gliding, steadies as quickly);
         ' half as sharply for the xfade species, whose 150 ms view fades can't
-        ' keep up with a faster turn (the views between would step)
+        ' keep up with a faster turn (the views between would step). A mild
+        ' darter turns as it does cruising.
         rate = c.yawRate * 2.5
         if f.xfade then rate = c.yawRate * 1.25
-        if c.mild then rate = c.yawRate
         ww = dyaw * 6
     end if
-    if dart or f.glideT > 0 then a = a * 4
+    if (dart or f.glideT > 0) and not c.mild then a = a * 4
     if ww > rate then ww = rate
     if ww < -rate then ww = -rate
     w = f.w
@@ -849,7 +872,8 @@ sub aqUpdateFish(f as object, fr as object, dt as float, steer as boolean, view 
     else if f.glideT > 0
         ' glide: exact drag step, until it is back to its own pace
         v = v / (1 + f.dragK * v * dt)
-        if v <= f.speed then f.glideT = 0
+        ' (or its rest's drift, if it stopped to rest meanwhile)
+        if v <= f.vT then f.glideT = 0
     else
         want = f.vT
         if not f.idle
