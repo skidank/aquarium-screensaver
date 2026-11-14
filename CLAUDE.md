@@ -79,6 +79,12 @@ textures). Design and history: `DESIGN-3D.md`.
   their ~11 MB went to the clown loach's 12 frames and mirrored sheet, so free
   memory stayed ~24.7 MB (39.5 MB after the per-cell crop). Their raw art, `fins.json` outlines and `aq_fish.brs`
   history remain to bring them back.
+- **Darting** (`aqDart` in `aq_fish.brs`): every so often a lone fish or a
+  whole school bursts off a little off its heading (species `dart`: mean
+  interval, peak speed, burst time), then glides; the tail beat during a burst
+  is capped at ~40 live frames/s, or the cruising cap where that is higher (`beatMax`). To judge
+  it: `make preview DARTDEMO=1` (or `make install DARTDEMO=1`) turns random
+  darts off and makes each species dart in turn every 6 s, named on screen.
 - **Positions are whole pixels:** ifDraw2D takes Integer x, y, so a slow
   fish moves in 1 px steps; at the slowest near fish that's still above 6 Hz,
   below what reads as stepping. No sub-pixel trick is available.
