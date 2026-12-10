@@ -1,11 +1,11 @@
 # Raw art prompts
 
-Fish art: OpenAI Images API via `tools/gen_art.py` (1536x1024, `background: transparent`,
+Fish art: OpenAI Images API via `tools/gen_art.py` (needs Pillow + numpy for `--matte`; 1536x1024, `background: transparent`,
 `quality: high`). The first species used `gpt-image-1.5` (retired; their prompts were lost, the
 model is recorded in each PNG's C2PA data); use `gpt-image-2.6-sunburst` now.
 
-    python3 tools/gen_art.py gen  <scratch>/fish  prompt.txt -n 2
-    python3 tools/gen_art.py edit <scratch>/body.png edit.txt --image <scratch>/fish_2.png --matte <scratch>/fish_2.png
+    python3.14 tools/gen_art.py gen  <scratch>/fish  prompt.txt -n 2
+    python3.14 tools/gen_art.py edit <scratch>/body.png edit.txt --image <scratch>/fish_2.png --matte <scratch>/fish_2.png
 
 Template (what every species needs): "Photorealistic studio photograph of a <species>, exact side
 view (true profile, camera perpendicular to the body), head facing RIGHT, whole fish in frame with

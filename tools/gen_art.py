@@ -18,7 +18,8 @@ API = "https://api.openai.com/v1/images/"
 
 
 def key():
-    return open(os.path.expanduser("~/.openai.key")).read().strip().split("=")[-1].strip()
+    line = open(os.path.expanduser("~/.openai.key")).read().strip().splitlines()[0]
+    return line.split("=", 1)[-1].strip().strip("'\"")
 
 
 def post(url, body, ctype):
@@ -51,7 +52,14 @@ def main():
     ap.add_argument("--matte")
     ap.add_argument("-n", type=int, default=2)
     ap.add_argument("--model", default=MODEL)
+    ap.add_argument("--force", action="store_true", help="overwrite existing output files")
     a = ap.parse_args()
+    outs = [f"{a.out}_{i + 1}.png" for i in range(a.n)] if a.mode == "gen" else [a.out]
+    if not a.force and any(os.path.exists(o) for o in outs):
+        raise SystemExit("output exists (use --force): " + ", ".join(o for o in outs if os.path.exists(o)))
+    if a.matte:  # before the paid request, so a missing Pillow/numpy can't waste it
+        import numpy as np
+        from PIL import Image
     prompt = open(a.prompt_file).read().strip()
     common = {"model": a.model, "prompt": prompt, "size": "1536x1024", "background": "transparent", "quality": "high"}
     if a.mode == "gen":
@@ -64,10 +72,8 @@ def main():
         r = post(API + "edits", *multipart(common, {"image": a.image}))
         open(a.out, "wb").write(base64.b64decode(r["data"][0]["b64_json"]))
         if a.matte:
-            import numpy as np
-            from PIL import Image
             im = Image.open(a.out).convert("RGBA")
-            ma = np.asarray(Image.open(a.matte).convert("RGBA").getchannel("A"))
+            ma = np.asarray(Image.open(a.matte).convert("RGBA").getchannel("A").resize(im.size, Image.LANCZOS))
             im.putalpha(Image.fromarray(np.minimum(np.asarray(im.getchannel("A")), ma)))
             im.save(a.out)
     print("ok", len(r["data"]))
