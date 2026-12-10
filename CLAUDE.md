@@ -111,6 +111,16 @@ textures). Design and history: `DESIGN-3D.md`.
   photo (`pectoral.cut`, the photo under them filled) paddling wide, 12
   frames, and a whole mirrored sheet (`aqPreMirrored`: four fast-beating fish
   were the biggest mirror-copy load).
+- **Raw art** (`assets/raw/fish_*.png`): generated with the OpenAI Images API
+  by `tools/gen_art.py` (key in `~/.openai.key`): 1536x1024, transparent
+  background, side view, head right, fins flat in the image plane, even
+  symmetric light. The first species used `gpt-image-1.5` (retired); now
+  `gpt-image-2.6-sunburst` (`gpt-image-2` can't do transparency). Record each
+  prompt in `assets/raw/prompts.md` (it has the template). A pectoral that
+  covers the flank needs its own image: an edit of the photo with the fin
+  removed (the body) and one with only the fin, each edit's alpha limited to
+  the original's (`gen_art.py edit --matte`) to drop its halo; `prep.py` has
+  no code yet for drawing such a fin as its own sprite.
 - **The model is two shells** (`index.html`: the photo on a near and a far
   side, puffed by a thickness map) meeting along the outline. Three things keep
   that seam from showing (head-on, tail-on, over the back): every species has a
