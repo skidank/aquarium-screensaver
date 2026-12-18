@@ -34,8 +34,9 @@ summary. Deviations from this design, all found on the device or the emulator:
   - Hovering angelfish animate at ~9 frames/s and can't blend (their fins
     flicker): more frames (~5-10 MB, re-render) if they look steppy. A faster
     idle beat would conflict with the footage (they idle slowly).
-  - `coarse` (every other swim frame) is per group (far only); gate it by a
-    fish's size on screen if a distant fish ever steps visibly.
+  - `coarse` (every other swim frame) is per group (far only), and only while
+    the fish's live frame rate is fast; gate it by a fish's size on screen if a
+    distant fish ever steps visibly.
   - Memory, if ever needed: loach at cell scale 1.0 (-4.4 MB, softer up
     close); background tiles at 1/3 res (-2.2 MB, softer rays, banding risk).
 - The SceneGraph `Aquarium`/`Fish` components and the legacy-sheet adapter are
