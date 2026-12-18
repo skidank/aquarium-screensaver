@@ -23,6 +23,7 @@
 '           the species' turn rate, so a target behind makes a 3D arc through
 '           head-on or tail-on, never an in-place flip
 '   idle    hang in the water, creeping forward with a slight bob, levelling out
+'           (a lone guppy nose-up; discus and angelfish nudge their heading)
 ' Speed eases toward a target speed set by the fish's temperament and mood (lone
 ' fish) or by keeping up with its school, and the tail beat follows the speed.
 ' Nothing is segmented, and every visible quantity is continuous: heading and
@@ -256,7 +257,7 @@ function aqAddFish(aq as object, g as object, name as string, yTop as float, yBo
     ' one at each frame change, a flicker worse than the stepping.
     f.blend = sp.blend <> invalid
     ' xfade: big fish whose turns showed each switch between views as a step
-    ' on the device (discus, angelfish) fade the old view out over the new one
+    ' on the device (discus, angelfish, clown loach, betta) fade the old view out over the new one
     ' (aqView, aqDrawFish). Only while switching, so a fish held between two
     ' views is still one clean picture, not a double exposure.
     ' A fish of a species without a whole mirrored sheet gets its own mirror
@@ -419,7 +420,10 @@ sub aqDart(f as object, yaw as float)
     if f.vT < f.v * 1.5 then f.vT = f.v * 1.5
     ' head for it now (aqSteer only runs one frame in three)
     f.yawWant = yaw
-    p = aqAtan2(f.y - f.ty, d)
+    ' (y moves at v but the run at v x depth scale: aqUpdateFish)
+    kk = 1 + 0.35 * f.z
+    if c.floor then kk = 1
+    p = aqAtan2((f.y - f.ty) * kk, d)
     if p > c.maxPitch then p = c.maxPitch
     if p < -c.maxPitch then p = -c.maxPitch
     f.pitchWant = p
@@ -723,7 +727,11 @@ sub aqSteer(f as object)
         yw = aqAtan2(dz, dx)
         if yw < 0 then yw = yw + 6.2831853
         f.yawWant = yw
-        p = aqAtan2(f.y - f.ty, Sqr(dx * dx + dz * dz))
+        ' aim for the target: y moves at v but the run at v x depth scale
+        ' (aqUpdateFish), so the climb is steepened by that scale
+        kk = 1 + 0.35 * f.z
+        if c.floor then kk = 1
+        p = aqAtan2((f.y - f.ty) * kk, Sqr(dx * dx + dz * dz))
         if p > c.maxPitch then p = c.maxPitch
         if p < -c.maxPitch then p = -c.maxPitch
         f.pitchWant = p

@@ -18,6 +18,9 @@ summary. Deviations from this design, all found on the device or the emulator:
   background tiles (the rays no longer breathe), the vignette is drawn as edge
   bands, the background is opaque with no Clear, bubbles are 18 not 28.
 - Pacing: a steady-30 fps fallback with a retry of 60; integer-ms time.
+- y integrates at v, not v·k (step 5): the draw already scales it by depth,
+  and scaled twice near fish climbed steeper than they pointed; pitch aims
+  with the climb scaled by k to match.
 - Slow species (betta, discus; not the angelfish, whose fins flicker)
   blend each swim frame into the next in quarter steps while under 24 frames/s
   (guppy and clown loach too: their mirrored sheets make it free).
@@ -467,7 +470,8 @@ f = { sp, cfg, group, s,                  ' s = group.fishS
    `startSwim` (it is state, not geometry); `vTarget` from it; `v` eases toward
    `vTarget` at `|dv| ≤ 0.8·cfg.speed·dt` (≈1 s to accelerate). Idle: `vTarget = 0`.
 5. **Integrate.** `k = 1 + DEPTH_K·z`; `h = [cos p cos y, −sin p, cos p sin y]`;
-   `x += hx·v·k·dt`, `y += hy·v·k·dt`, `z += hz·v·k·dt / Z_PX`. Soft walls: if
+   `x += hx·v·k·dt`, `y += hy·v·dt` (the draw scales y by depth about the
+   horizon; scaled here too, it was scaled twice), `z += hz·v·k·dt / Z_PX`. Soft walls: if
    the next position leaves the band, re-target inward immediately (never clamp
    mid-traverse — that reads as a wall hit). Hard clamp only as a last resort.
 6. **Beat.** `beat = cfg.freq · clamp(v / cfg.speed, 0.4, 1.6)`; `phase += beat·dt
