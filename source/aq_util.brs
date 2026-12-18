@@ -1,5 +1,5 @@
 ' Small maths helpers for the Aquarium screensaver (aq_*.brs). Everything is
-' prefixed "aq" (a habit from when this shared one scope with the NVR app's
+' prefixed "aq" (a habit from when this shared one scope with the host app's
 ' main.brs; kept so the code can be dropped into another channel safely).
 
 ' Angle of (x, y) in radians, -pi..pi (BrightScript has only Atn).

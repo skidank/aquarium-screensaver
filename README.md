@@ -64,12 +64,6 @@ renders, `npm install` in `tools/fish3d/`):
 Design, history and the behaviour rules each species must follow:
 `DESIGN-3D.md`. Engineering notes and device gotchas: `CLAUDE.md`.
 
-## History
-
-Started inside another Roku channel (one package with an NVR clip
-browser) and split out on 2026-11-13, with its git history, when Roku OS 16
-stopped allowing an app and a screensaver in one sideloaded package.
-
 ## License
 
 MIT — see `LICENSE`.
