@@ -37,6 +37,13 @@ summary. Deviations from this design, all found on the device or the emulator:
   - `coarse` (every other swim frame) is per group (far only), and only while
     the fish's live frame rate is fast; gate it by a fish's size on screen if a
     distant fish ever steps visibly.
+  - A neon school resting at its goal may look twitchy (seen in the code,
+    not noticed on the TV, 2026-12-18): an arrived member retargets to its
+    offset shuffled by about 40 px, often inside the 60 px arrival radius, so
+    it arrives again within a frame or two and re-rolls heading and speed,
+    turning at the neon's ~300 deg/s about once a second (aqArrive,
+    aqRetarget). Fix if it shows: when the new spot is that close, idle along
+    the school's heading instead, hovering 1-3 s while the goal holds.
   - Memory, if ever needed: loach at cell scale 1.0 (-4.4 MB, softer up
     close); background tiles at 1/3 res (-2.2 MB, softer rays, banding risk).
 - The SceneGraph `Aquarium`/`Fish` components and the legacy-sheet adapter are

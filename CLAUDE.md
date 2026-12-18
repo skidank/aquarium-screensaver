@@ -181,7 +181,10 @@ textures). Design and history: `DESIGN-3D.md`.
   > 5 % of frames missing a vsync, a steady 30 fps (fixed 33.3 ms schedule — the
   swap doesn't reliably block on vsync, so holding relative to the last swap
   drifts; after a stall leaves it more than a slot behind it re-bases rather
-  than running unpaced to catch up), retrying 60 after 30 s. Time is integer ms (a LongInteger count);
+  than running unpaced to catch up), retrying 60 after 30 s. The scene runs on
+  its own clock of capped steps (≤ 100 ms), so a stall pauses scenery and fish
+  alike; the `aquarium fps` line ends with how many frame steps fell in
+  ≤15/16-17/18-33/>33 ms (even pacing is nearly all 16-17). Time is integer ms (a LongInteger count);
   phases come from `(ms mod periodMs) * (1 / periodMs)` — **never divide a
   LongInteger by an Integer**: brs-engine does integer division there (0).
 - **Texture memory: a 120 MB pool**, shared by the screen's two 8.3 MB buffers

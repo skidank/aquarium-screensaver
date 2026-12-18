@@ -893,7 +893,10 @@ sub aqUpdateFish(f as object, fr as object, dt as float, steer as boolean, view 
     f.v = v
 
     ' integrate along the heading; a fish further back covers fewer px. The
-    ' trig is kept for the draw.
+    ' trig is kept for the draw. y is in unscaled layer px: the draw scales it
+    ' about the horizon by depth (aqDrawFish), so it moves at v, not v x depth
+    ' scale (scaled twice, a near fish climbed steeper than it pointed and a far
+    ' one shallower); floor fish get no vertical perspective, so theirs is here.
     cy = Cos(yaw)
     sy = Sin(yaw)
     f.cy = cy
@@ -902,7 +905,11 @@ sub aqUpdateFish(f as object, fr as object, dt as float, steer as boolean, view 
     z = f.z
     vk = v * (1 + 0.35 * z) * dt   ' 0.35 = aqDepthK()
     f.x = f.x + cp * cy * vk
-    y = f.y - Sin(pitch) * vk
+    if c.floor
+        y = f.y - Sin(pitch) * vk
+    else
+        y = f.y - Sin(pitch) * v * dt
+    end if
     f.z = z + cp * sy * vk / 600
     ' resting fish bob gently; the bob fades in and out rather than starting dead
     idle = f.idle
