@@ -125,7 +125,7 @@ climbing/diving, wide 3D arcs rather than in-place flips.
 
 ---
 
-## 0. Decision: rewrite the screensaver on the Roku 2D API (roScreen + roRegion), keep SceneGraph for the NVR app
+## 0. Decision: rewrite the screensaver on the Roku 2D API (roScreen + roRegion), keep SceneGraph for the host app
 
 The fish engine becomes a per-frame BrightScript loop drawing `roRegion` cells of
 yaw sprite sheets with `ifDraw2D.DrawTransformedObject` (scale + rotation at draw
@@ -166,7 +166,7 @@ cells (one pack.py flag), so A's work is not wasted either way.
 ### Answers to the Draw2D questions
 
 1. **Can `RunScreenSaver` use `roScreen`?** The screensaver runs as its own
-   process with its own entry point (`source/screensaver.brs`), so the NVR app's
+   process with its own entry point (`source/screensaver.brs`), so the host app's
    `roSGScreen` never coexists with it. Draw2D screensavers predate SceneGraph
    screensavers (the original screensaver API was roScreen/roImageCanvas) and the
    Roku docs describe screensavers as ordinary channel code reached via
@@ -375,8 +375,8 @@ profile so they don't grow the union. PNG size ≈ today's 13 MB × 1.2 ≈ 16 M
 | `source/aq_util.brs` (new) | `aqAtan2`, `aqClamp`, `aqRand`, `aqRgbaAlpha` |
 | `components/aquarium/*` | **deleted** at the end of the migration |
 
-All `source/*.brs` compile into the NVR app too (one global scope), so every
-function is prefixed `aq` and nothing collides with `main.brs`. The NVR app never
+All `source/*.brs` compile into the host app too (one global scope), so every
+function is prefixed `aq` and nothing collides with `main.brs`. The host app never
 calls them. No new components, no Tasks: the screensaver process owns the main
 thread and `SwapBuffers` paces it to vsync.
 
@@ -591,7 +591,7 @@ when the new sheets land.
 **Texture memory (decoded RGBA).** Sheets ≈53 MB (section 3.4) + scene textures
 ≈22 MB (bg tiles at half res, gravel, decor incl. `_l` copies, caustics, misc) =
 **≈75 MB**, versus ≈67 MB today. Ceiling: **120 MB** — below the user's 150 MB
-guess because the 4660X shares its texture pool with the NVR app's grid thumbnails
+guess because the 4660X shares its texture pool with the host app's grid thumbnails
 when the screensaver is previewed from inside the channel, and because the
 device's `r2d2_bitmaps` headroom is unmeasured (check it on port 8080 after step 2
 and record the number in CLAUDE.md). F = 8 for the three big species would add

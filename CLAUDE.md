@@ -11,12 +11,11 @@ a standalone **screensaver-only sideload package** — no app, no `Main()`.
 Target device: **Roku Ultra 4660X** (Roku OS 16). Current version: **0.5**
 (`manifest`: `major_version`/`minor_version`/`build_version`).
 
-History: it began inside the `nvr-roku` channel (skidank/nvr-roku), sharing one
-package with that NVR app, until Roku OS 16 stopped listing a sideloaded
+History: it began inside another Roku channel, sharing
+one package with that app, until Roku OS 16 stopped listing a sideloaded
 screensaver from a package that also has an app. It was split into this repo
 on 2026-11-13 with its git history (`git filter-repo`; `aquarium/` moved to the
-root). The NVR side moved to Jellyfin on the TV; nvr-roku remains a standalone
-app, not installed right now.
+root).
 
 **Roku OS 16 rule (why this is its own package):** a sideloaded screensaver is
 listed under Settings → Theme → Screensavers only when the package is nothing
@@ -53,7 +52,7 @@ textures). Design and history: `DESIGN-3D.md`.
   frame the loop in `screensaver.brs` draws the scene back to front
   (`aq_scene.brs` `aqDraw`: background, far fish, mid layer, near layer,
   vignette), then advances the fish while the GPU works, then `SwapBuffers`.
-  Everything is `aq`-prefixed (from when this shared one scope with the NVR
+  Everything is `aq`-prefixed (from when this shared one scope with the host
   app; kept so the code can drop into another channel). Fish move in 3D (`aq_fish.brs` documents the model): yaw picks a view
   row of the sprite sheet (15 views over −90..90°, crowded toward head-on and
   tail-on, stretched between views so turns are continuous; `aqView` picks
@@ -137,9 +136,7 @@ textures). Design and history: `DESIGN-3D.md`.
   launched as an app; it runs when the Roku starts it (idle timer, or Settings →
   Theme → Screensavers → Preview). Watch it on console **8087** (`make watch`).
   ECP `keypress/Home` exits. `aqProfile()` in `aq_scene.brs` (off by default)
-  prints per-section ms/frame next to the 5 s `aquarium fps` line. (While it lived
-  in the NVR channel, a `launch/dev?aquarium=1` hook started it through that
-  app's `Main`; gone with the split.)
+  prints per-section ms/frame next to the 5 s `aquarium fps` line.
 - **Device rules for `DrawTransformedObject`** (measured on the 4660X; brs-engine
   differs, so the emulator can't catch these):
   - **Positive scales only at θ ≠ 0.** With a negative scaleX and any non-zero
@@ -277,7 +274,9 @@ There is **no off-device BrightScript compiler bundled**.
 
 - **Keep this CLAUDE.md current** — update it in the same change when you learn
   a device gotcha, change the engine, or change texture memory. Bump `manifest`
-  versions for a release to the TV.
+  versions for a release to the TV. A public release is a pushed tag
+  `v<major>.<minor>` matching `manifest`: `.github/workflows/release.yml`
+  builds the zip and publishes the GitHub release (it fails on a mismatch).
 - Vanilla BrightScript (2D API), no build step to run: the committed
   `images/aquarium/` means `make package` only zips.
 - Check every aquarium change against `DESIGN-3D.md` "Behaviour rules (from
