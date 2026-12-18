@@ -13,7 +13,10 @@
 ' two roTimespan readings (an Integer that wraps after ~24 days; the
 ' difference of two wrapped readings is still right) and is added to a
 ' LongInteger count, which never wraps and never loses precision. dt is that
-' step in seconds, capped at 0.1 so a stall doesn't teleport the fish.
+' step in seconds, capped at 0.1 so a stall doesn't teleport the fish. The
+' scene (camera pan, sway, bubbles, fish) runs on sceneMs, the same capped
+' steps, so after a stall the scenery doesn't jump ahead of the fish; ms, the
+' wall clock, is kept for pacing only.
 sub RunScreenSaver()
     screen = CreateObject("roScreen", true, 1920, 1080)   ' double-buffered
     screen.SetAlphaEnable(true)
@@ -23,7 +26,12 @@ sub RunScreenSaver()
     clock = CreateObject("roTimespan")
     last = clock.TotalMilliseconds()
     ms = 0&
+    sceneMs = 0&
     frames = 0
+    ' frame steps seen this report, in ms: up to 15, 16-17, 18-33, over 33
+    ' (at 60 fps an even step is 16 or 17; spread says the swap isn't landing
+    ' steadily on vsync)
+    steps = [0, 0, 0, 0]
     reportLeft = 5000
     ' Pacing: 60 fps while the frames keep up. If more than 5 % of frames miss
     ' a vsync in three 2 s windows running, an uneven ~45-58 fps judders worse
@@ -48,13 +56,23 @@ sub RunScreenSaver()
         last = now
         if stepMs < 1 then stepMs = 1
         ms = ms + stepMs
+        if stepMs <= 15
+            steps[0] = steps[0] + 1
+        else if stepMs <= 17
+            steps[1] = steps[1] + 1
+        else if stepMs <= 33
+            steps[2] = steps[2] + 1
+        else
+            steps[3] = steps[3] + 1
+        end if
         if stepMs > 100 then stepMs = 100   ' after a stall, no teleporting
+        sceneMs = sceneMs + stepMs
         dt = stepMs / 1000
 
         aqLap(aq, "idle")
         aq.half = half
-        aqDraw(aq, screen, ms)
-        aqUpdate(aq, ms, dt)
+        aqDraw(aq, screen, sceneMs)
+        aqUpdate(aq, sceneMs, dt)
         aqLap(aq, "sim")
         if half
             slots = slots + 1
@@ -105,7 +123,8 @@ sub RunScreenSaver()
         frames = frames + 1
         reportLeft = reportLeft - stepMs
         if reportLeft <= 0
-            print "aquarium fps " + Str(frames / 5) + "  fish on screen" + Str(Int(aq.drawn / frames)) + "  mirror copies/s" + Str(aq.mirCopy / 5) + "  skipped/s" + Str(aq.mirSkip / 5)
+            print "aquarium fps " + Str(frames / 5) + "  fish on screen" + Str(Int(aq.drawn / frames)) + "  mirror copies/s" + Str(aq.mirCopy / 5) + "  skipped/s" + Str(aq.mirSkip / 5) + "  steps ms <=15/16-17/18-33/>33 " + steps[0].ToStr() + "/" + steps[1].ToStr() + "/" + steps[2].ToStr() + "/" + steps[3].ToStr()
+            steps = [0, 0, 0, 0]
             aq.drawn = 0
             aq.mirCopy = 0
             aq.mirSkip = 0

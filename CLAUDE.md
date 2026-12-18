@@ -67,7 +67,7 @@ textures). Design and history: `DESIGN-3D.md`.
   exactly a (drawn at a, it flickered). The angelfish never blends: any blend
   of two frames shows both where they differ, and its filaments and
   see-through fins differ so much that the double snapping back reads as
-  flicker. Discus, angelfish and clown loach (`xfade`) fade the old view out over the
+  flicker. Discus, angelfish, betta and clown loach (`xfade`) fade the old view out over the
   new one for 150 ms at each view switch (on the device a big near fish's
   turn otherwise stepped between views); only while switching, so a fish held
   between views is never a double exposure. A mirrored old view is shown from
@@ -158,7 +158,9 @@ textures). Design and history: `DESIGN-3D.md`.
     discus and angelfish turns); the far and back-mid groups (`coarse`)
     therefore step through every other frame of a 16-frame cycle (not
     12: a distant betta's 6 frames stepped visibly), far group only (the
-    back-mid group's big fish stepped at 5-14 fps), which
+    back-mid group's big fish stepped at 5-14 fps), and only while a fish's
+    live frame rate is 18/s or more (14 to switch back: a resting far
+    angelfish or discus otherwise showed 4-6 pictures a second), which
     kept skips under ~10/s (0/s measured 2026-11-12, with the near fish's
     extra copy). The `aquarium fps` line prints copies and skips
     per second; a view-row change always
@@ -179,7 +181,10 @@ textures). Design and history: `DESIGN-3D.md`.
   > 5 % of frames missing a vsync, a steady 30 fps (fixed 33.3 ms schedule — the
   swap doesn't reliably block on vsync, so holding relative to the last swap
   drifts; after a stall leaves it more than a slot behind it re-bases rather
-  than running unpaced to catch up), retrying 60 after 30 s. Time is integer ms (a LongInteger count);
+  than running unpaced to catch up), retrying 60 after 30 s. The scene runs on
+  its own clock of capped steps (≤ 100 ms), so a stall pauses scenery and fish
+  alike; the `aquarium fps` line ends with how many frame steps fell in
+  ≤15/16-17/18-33/>33 ms (even pacing is nearly all 16-17). Time is integer ms (a LongInteger count);
   phases come from `(ms mod periodMs) * (1 / periodMs)` — **never divide a
   LongInteger by an Integer**: brs-engine does integer division there (0).
 - **Texture memory: a 120 MB pool**, shared by the screen's two 8.3 MB buffers

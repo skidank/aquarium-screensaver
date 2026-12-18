@@ -18,6 +18,9 @@ summary. Deviations from this design, all found on the device or the emulator:
   background tiles (the rays no longer breathe), the vignette is drawn as edge
   bands, the background is opaque with no Clear, bubbles are 18 not 28.
 - Pacing: a steady-30 fps fallback with a retry of 60; integer-ms time.
+- y integrates at v, not v·k (step 5): the draw already scales it by depth,
+  and scaled twice near fish climbed steeper than they pointed; pitch aims
+  with the climb scaled by k to match.
 - Slow species (betta, discus; not the angelfish, whose fins flicker)
   blend each swim frame into the next in quarter steps while under 24 frames/s
   (guppy and clown loach too: their mirrored sheets make it free).
@@ -34,8 +37,16 @@ summary. Deviations from this design, all found on the device or the emulator:
   - Hovering angelfish animate at ~9 frames/s and can't blend (their fins
     flicker): more frames (~5-10 MB, re-render) if they look steppy. A faster
     idle beat would conflict with the footage (they idle slowly).
-  - `coarse` (every other swim frame) is per group (far only); gate it by a
-    fish's size on screen if a distant fish ever steps visibly.
+  - `coarse` (every other swim frame) is per group (far only), and only while
+    the fish's live frame rate is fast; gate it by a fish's size on screen if a
+    distant fish ever steps visibly.
+  - A neon school resting at its goal may look twitchy (seen in the code,
+    not noticed on the TV, 2026-12-18): an arrived member retargets to its
+    offset shuffled by about 40 px, often inside the 60 px arrival radius, so
+    it arrives again within a frame or two and re-rolls heading and speed,
+    turning at the neon's ~300 deg/s about once a second (aqArrive,
+    aqRetarget). Fix if it shows: when the new spot is that close, idle along
+    the school's heading instead, hovering 1-3 s while the goal holds.
   - Memory, if ever needed: loach at cell scale 1.0 (-4.4 MB, softer up
     close); background tiles at 1/3 res (-2.2 MB, softer rays, banding risk).
 - The SceneGraph `Aquarium`/`Fish` components and the legacy-sheet adapter are
@@ -459,7 +470,8 @@ f = { sp, cfg, group, s,                  ' s = group.fishS
    `startSwim` (it is state, not geometry); `vTarget` from it; `v` eases toward
    `vTarget` at `|dv| ≤ 0.8·cfg.speed·dt` (≈1 s to accelerate). Idle: `vTarget = 0`.
 5. **Integrate.** `k = 1 + DEPTH_K·z`; `h = [cos p cos y, −sin p, cos p sin y]`;
-   `x += hx·v·k·dt`, `y += hy·v·k·dt`, `z += hz·v·k·dt / Z_PX`. Soft walls: if
+   `x += hx·v·k·dt`, `y += hy·v·dt` (the draw scales y by depth about the
+   horizon; scaled here too, it was scaled twice), `z += hz·v·k·dt / Z_PX`. Soft walls: if
    the next position leaves the band, re-target inward immediately (never clamp
    mid-traverse — that reads as a wall hit). Hard clamp only as a last resort.
 6. **Beat.** `beat = cfg.freq · clamp(v / cfg.speed, 0.4, 1.6)`; `phase += beat·dt

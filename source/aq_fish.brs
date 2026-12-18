@@ -23,6 +23,7 @@
 '           the species' turn rate, so a target behind makes a 3D arc through
 '           head-on or tail-on, never an in-place flip
 '   idle    hang in the water, creeping forward with a slight bob, levelling out
+'           (a lone guppy nose-up; discus and angelfish nudge their heading)
 ' Speed eases toward a target speed set by the fish's temperament and mood (lone
 ' fish) or by keeping up with its school, and the tail beat follows the speed.
 ' Nothing is segmented, and every visible quantity is continuous: heading and
@@ -33,20 +34,24 @@
 ' Per-species swim behaviour. speed is px/s at fish scale 1; stopChance is the
 ' chance per target that a lone fish pauses for a rest; turnT sets the top turn
 ' rate (pi / (2 turnT); with the easing in and out a reversal takes about
-' 2 turnT + 0.6 s: about 1.2 s for a neon, 2.3 s for an angelfish); drift is
+' 2 turnT + 0.6 s, about 1.2 s for a neon; an arcR fish cruising turns slower,
+' in an arc); drift is
 ' how fast a resting fish creeps forward (bottom dwellers sit still); dart is
 ' [mean seconds between darts (per lone fish, or per school), peak px/s,
 ' burst seconds] (aqDart); mild: a gentle dart (betta, discus: slow fish by
 ' their rules) -- a small swerve, no sharper turn, the tail at its cruising
 ' rate. maxPitch in degrees; zBand is the depth range; floor fish keep to the
-' gravel, so they get no vertical perspective.
+' gravel, so they get no vertical perspective. nudge: a resting fish adjusts
+' its heading in small steps every few seconds (discus, angelfish: by their
+' rules, else they hang frozen); restPitch: degrees nose-up a resting lone fish
+' holds (the guppy hovers nose-up).
 function aqSpecies() as object
     sp = {
         neon_tetra:  { speed: 110, freq: 4.0, pauseMin: 0, pauseMax: 1, stopChance: 0.05, turnT: 0.3, drift: 7, dart: [90, 480, 0.45] }
-        guppy:       { speed: 80,  freq: 3.0, pauseMin: 0, pauseMax: 3, stopChance: 0.15, turnT: 0.38, drift: 6, blend: true, dart: [150, 380, 0.4] }
-        betta:       { speed: 35,  freq: 1.2, pauseMin: 2, pauseMax: 8, stopChance: 0.4, turnT: 0.75, drift: 4, blend: true, dart: [400, 55, 0.45], mild: true }
-        angelfish:   { speed: 45,  freq: 1.4, pauseMin: 1, pauseMax: 6, stopChance: 0.3, turnT: 0.85, drift: 5, xfade: true, arcR: 0.6, pivot: 0.12, dart: [300, 215, 0.5] }
-        discus:      { speed: 40,  freq: 1.8, pauseMin: 1, pauseMax: 6, stopChance: 0.3, turnT: 0.8, drift: 4, blend: true, xfade: true, arcR: 0.6, pivot: 0.12, dart: [300, 60, 0.5], mild: true }
+        guppy:       { speed: 80,  freq: 3.0, pauseMin: 0, pauseMax: 3, stopChance: 0.15, turnT: 0.38, drift: 6, blend: true, restPitch: 15, dart: [150, 380, 0.4] }
+        betta:       { speed: 35,  freq: 1.2, pauseMin: 2, pauseMax: 8, stopChance: 0.4, turnT: 0.75, drift: 4, blend: true, xfade: true, arcR: 0.4, pivot: 0.15, dart: [400, 55, 0.45], mild: true }
+        angelfish:   { speed: 45,  freq: 1.4, pauseMin: 1, pauseMax: 6, stopChance: 0.3, turnT: 0.85, drift: 5, xfade: true, arcR: 0.6, pivot: 0.12, nudge: true, dart: [300, 215, 0.5] }
+        discus:      { speed: 40,  freq: 1.8, pauseMin: 1, pauseMax: 6, stopChance: 0.3, turnT: 0.8, drift: 4, blend: true, xfade: true, arcR: 0.6, pivot: 0.12, nudge: true, dart: [300, 60, 0.5], mild: true }
         clown_loach: { speed: 70,  freq: 2.6, pauseMin: 0, pauseMax: 2, stopChance: 0.1, turnT: 0.5, drift: 6, xfade: true, arcR: 0.4, pivot: 0.25, blend: true, dart: [120, 330, 0.5] }
     }
     for each name in sp
@@ -68,6 +73,9 @@ function aqSpecies() as object
         if c.arcR = invalid then c.arcR = 0
         if c.pivot = invalid then c.pivot = 1
         if c.mild = invalid then c.mild = false
+        if c.nudge = invalid then c.nudge = false
+        if c.restPitch = invalid then c.restPitch = 0
+        c.restPitch = c.restPitch * 0.017453293
     end for
     return sp
 end function
@@ -208,6 +216,9 @@ function aqAddFish(aq as object, g as object, name as string, yTop as float, yBo
         phase: Rnd(0), beat: sp.freq, beatK: aqRand(0.85, 1.15), bobPh: aqRand(0, 6.28), bobK: 0
         row: 0, flip: false, stretch: 1, vw: 1, mirIdx: [-1, -1], mirRow: [-1, -1], mirBmps: invalid
         xfade: sp.xfade <> invalid, xT: 0, xRow: -1, xFlip: false
+        ' coarse stepping in a coarse group, on only while the beat is fast
+        ' (aqDrawFish); a resting fish's heading and next nudge (aqSteer)
+        coarse: false, restYaw: 0, nudgeAt: 0
         ' off-screen fish update every 4th frame (aqUpdate): their slot and the
         ' time saved up since their last update
         slot: aq.fishCount mod 4, slowDt: 0
@@ -246,7 +257,7 @@ function aqAddFish(aq as object, g as object, name as string, yTop as float, yBo
     ' one at each frame change, a flicker worse than the stepping.
     f.blend = sp.blend <> invalid
     ' xfade: big fish whose turns showed each switch between views as a step
-    ' on the device (discus, angelfish) fade the old view out over the new one
+    ' on the device (discus, angelfish, clown loach, betta) fade the old view out over the new one
     ' (aqView, aqDrawFish). Only while switching, so a fish held between two
     ' views is still one clean picture, not a double exposure.
     ' A fish of a species without a whole mirrored sheet gets its own mirror
@@ -409,7 +420,10 @@ sub aqDart(f as object, yaw as float)
     if f.vT < f.v * 1.5 then f.vT = f.v * 1.5
     ' head for it now (aqSteer only runs one frame in three)
     f.yawWant = yaw
-    p = aqAtan2(f.y - f.ty, d)
+    ' (y moves at v but the run at v x depth scale: aqUpdateFish)
+    kk = 1 + 0.35 * f.z
+    if c.floor then kk = 1
+    p = aqAtan2((f.y - f.ty) * kk, d)
     if p > c.maxPitch then p = c.maxPitch
     if p < -c.maxPitch then p = -c.maxPitch
     f.pitchWant = p
@@ -561,6 +575,9 @@ sub aqIdle(f as object, seconds as float)
     f.idle = true
     f.modeT = seconds
     f.vT = f.driftS * aqRand(0.7, 1.3)
+    f.yawWant = f.yaw
+    f.restYaw = f.yaw
+    f.nudgeAt = seconds - aqRand(0.8, 2)
 end sub
 
 ' Reached the target (or gave up on it).
@@ -684,17 +701,37 @@ sub aqSteer(f as object)
     end if
 
     if f.idle
-        ' level out and keep the heading
-        f.yawWant = f.yaw
-        f.pitchWant = 0
+        ' level out (or, a guppy, nose up) and keep the heading; a nudging
+        ' species shifts it a little now and then, about where it came to rest
+        ' (so the nudges wander round it, not away), at its slow pivot rate
         f.turnDir = 0
+        if f.school = invalid
+            f.pitchWant = c.restPitch
+        else
+            f.pitchWant = 0
+        end if
+        if not c.nudge
+            f.yawWant = f.yaw
+        else if f.modeT <= f.nudgeAt
+            n = aqRand(0.15, 0.4)
+            if Rnd(0) < 0.5 then n = -n
+            y = f.restYaw + n
+            if y < 0 then y = y + 6.2831853
+            if y >= 6.2831853 then y = y - 6.2831853
+            f.yawWant = y
+            f.nudgeAt = f.modeT - aqRand(1.5, 3.5)
+        end if
     else
         dx = f.tx - f.x
         dz = (f.tz - f.z) * ZPX
         yw = aqAtan2(dz, dx)
         if yw < 0 then yw = yw + 6.2831853
         f.yawWant = yw
-        p = aqAtan2(f.y - f.ty, Sqr(dx * dx + dz * dz))
+        ' aim for the target: y moves at v but the run at v x depth scale
+        ' (aqUpdateFish), so the climb is steepened by that scale
+        kk = 1 + 0.35 * f.z
+        if c.floor then kk = 1
+        p = aqAtan2((f.y - f.ty) * kk, Sqr(dx * dx + dz * dz))
         if p > c.maxPitch then p = c.maxPitch
         if p < -c.maxPitch then p = -c.maxPitch
         f.pitchWant = p
@@ -864,7 +901,10 @@ sub aqUpdateFish(f as object, fr as object, dt as float, steer as boolean, view 
     f.v = v
 
     ' integrate along the heading; a fish further back covers fewer px. The
-    ' trig is kept for the draw.
+    ' trig is kept for the draw. y is in unscaled layer px: the draw scales it
+    ' about the horizon by depth (aqDrawFish), so it moves at v, not v x depth
+    ' scale (scaled twice, a near fish climbed steeper than it pointed and a far
+    ' one shallower); floor fish get no vertical perspective, so theirs is here.
     cy = Cos(yaw)
     sy = Sin(yaw)
     f.cy = cy
@@ -873,7 +913,11 @@ sub aqUpdateFish(f as object, fr as object, dt as float, steer as boolean, view 
     z = f.z
     vk = v * (1 + 0.35 * z) * dt   ' 0.35 = aqDepthK()
     f.x = f.x + cp * cy * vk
-    y = f.y - Sin(pitch) * vk
+    if c.floor
+        y = f.y - Sin(pitch) * vk
+    else
+        y = f.y - Sin(pitch) * v * dt
+    end if
     f.z = z + cp * sy * vk / 600
     ' resting fish bob gently; the bob fades in and out rather than starting dead
     idle = f.idle
@@ -1011,7 +1055,20 @@ sub aqDrawFish(aq as object, screen as object, g as object, ox as float)
             ' copies they ask for, which otherwise starve the near fish drawn
             ' after them (measured on the device: up to 85 copies/s skipped, a
             ' stutter). Not shorter cycles: 6 of a betta's 12 stepped visibly
-            coarse = g.coarse and sh.frames >= 16
+            ' Only while the live frame rate is fast, though: a slow (resting)
+            ' far angelfish or discus at every other frame showed 4-6 pictures a
+            ' second. Slow, it asks for fewer mirror copies anyway. Hysteresis
+            ' so a beat easing past the line doesn't flip it every frame.
+            coarse = false
+            if g.coarse and sh.frames >= 16
+                lr = sh.frames * f.beat
+                if f.coarse
+                    f.coarse = lr >= 14
+                else
+                    f.coarse = lr >= 18
+                end if
+                coarse = f.coarse
+            end if
             if coarse then fr = fr - (fr mod 2)
             ' the next swim frame, blended in on top (slow beaters only), at the
             ' fraction of the way to it in quarters; -1 = none
